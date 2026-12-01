@@ -1,11 +1,14 @@
 import {
   api,
+  ApiError,
   call,
   type components,
   type ContactIn,
   type ContactsOut,
   type DeviceOut,
   type DrillOut,
+  type Grants,
+  type Invitee,
   type InviteOut,
   type InviteRole,
   type WearerProfileIn,
@@ -18,7 +21,7 @@ import {
   rememberHousehold,
 } from './householdApi';
 
-export type { ContactIn, DeviceOut, InviteRole, WearerProfileIn };
+export type { ContactIn, DeviceOut, Grants, Invitee, InviteRole, WearerProfileIn };
 
 type S = components['schemas'];
 
@@ -86,10 +89,15 @@ export async function giveConsent(householdId: string, _via: 'app' | 'link' = 'a
 }
 
 /** The server's pendant in the app's shape. Only the household's own pendants come back, so it is the owner. */
-const toDevice = (d: S['DeviceOut']): DeviceOut => ({
+const toDevice = (d: S['app__models__schemas__devices__DeviceOut']): DeviceOut => ({
   id: d.id,
   serial: d.serial_no,
-  claim_state: d.claim_state === 'claimed_verified' ? 'verified' : 'unverified',
+  claim_state:
+    d.claim_state === 'claimed_verified'
+      ? 'verified'
+      : d.claim_state === 'quarantined'
+        ? 'quarantined'
+        : 'unverified',
   is_owner: true,
 });
 
@@ -153,36 +161,38 @@ export const toContactIn = (c: {
   relationship: c.relationship || null,
   country_code: c.countryCode,
   mobile_number: c.mobile,
+  sos_enabled: true,
 });
 
 /**
  * C5 (and D3): save the emergency contacts, in alert order. Replaces the whole list.
- * The server keeps contacts one by one and only shows masked numbers, so the old ones are removed and the new ones
- * added in order. When there is room, the new ones go in first, so the household never has no contact at all (an
- * active household with no contact drops back to pending).
+ * The server keeps contacts one by one and only shows masked numbers, so the new ones are added in order and the old
+ * ones removed. An old one is removed early only to make room (5 at most), so there is always at least one contact:
+ * the server refuses to remove the last SOS contact (`409 sos_plan_required`) once the wearer has joined.
  */
 export async function saveContacts(householdId: string, contacts: ContactIn[]): Promise<ContactsOut> {
   const id = await realHouseholdId(householdId);
   const old = await call(api.GET('/api/v1/circles/{circle_id}/contacts', circle(id)));
-  const add = async () => {
-    for (const c of contacts)
-      await call(api.POST('/api/v1/circles/{circle_id}/contacts', { ...circle(id), body: c }));
-  };
-  const remove = async () => {
-    for (const c of old)
-      await call(
-        api.DELETE('/api/v1/circles/{circle_id}/contacts/{contact_id}', {
-          params: { path: { circle_id: id, contact_id: c.id } },
-        }),
-      );
-  };
-  if (old.length + contacts.length <= MAX_CONTACTS) {
-    await add();
-    await remove();
-  } else {
-    await remove();
-    await add();
+  const remove = (contactId: string) =>
+    call(
+      api.DELETE('/api/v1/circles/{circle_id}/contacts/{contact_id}', {
+        params: { path: { circle_id: id, contact_id: contactId } },
+      }),
+    );
+  const left = old.map((c) => c.id);
+  let added = 0;
+  for (const c of contacts) {
+    const oldest = left.length + added >= MAX_CONTACTS ? left.shift() : undefined;
+    if (oldest) await remove(oldest);
+    await call(
+      api.POST('/api/v1/circles/{circle_id}/contacts', {
+        ...circle(id),
+        body: { ...c, sos_enabled: c.sos_enabled ?? true },
+      }),
+    );
+    added++;
   }
+  for (const contactId of left) await remove(contactId);
   return { contacts };
 }
 
@@ -192,16 +202,49 @@ export async function saveContacts(householdId: string, contacts: ContactIn[]): 
  */
 const inviteUrl = (code: string) => `https://svaraa.ai/i/${encodeURIComponent(code)}`;
 
+type ServerInviteRole = S['MemberInviteIn']['role'];
+/** The app's invite role on the wire. The server's `caretaker` is the app's caregiver; `guardian` is Admin. */
+const toServerRole = (r: InviteRole): ServerInviteRole =>
+  r === 'admin' ? 'guardian' : r === 'caregiver' ? 'caretaker' : 'viewer';
+const fromServerRole = (r: ServerInviteRole): InviteRole =>
+  r === 'guardian' ? 'admin' : r === 'caretaker' ? 'caregiver' : 'viewer';
+
 /**
- * C7: create an invite code (single use, valid 24 hours; a wearer or admin approves whoever joins with it).
- * Up to 5 open invites per household.
+ * C7: invite one person, by their number: the code works only when they sign in with it (`403
+ * invite_number_mismatch` otherwise). Single use, valid 24 hours, one open invite per number and 5 per household
+ * (`409 invite_exists`, `invite_limit_reached`). Only the wearer invites an Admin (guardian). Without `grants` a
+ * viewer gets all `read` and a caregiver `reminders: write`, the rest `read`.
+ * The wearer, or the Admin who sent it, approves whoever asks to join with it.
+ * `invitee` is required by the server. It is optional here only because C7 does not ask for the number yet
+ * (docs/open-items.md); without it this fails with `validation_error`, as the server would.
  */
-export async function createInvite(householdId: string, role: InviteRole): Promise<InviteOut> {
+export async function createInvite(
+  householdId: string,
+  role: InviteRole,
+  invitee?: Invitee,
+  grants?: Grants,
+): Promise<InviteOut> {
+  if (!invitee) throw new ApiError('validation_error', 'Who is invited (their number) is required');
   const id = await realHouseholdId(householdId);
   const out = await call(
-    api.POST('/api/v1/circles/{circle_id}/member-invites', { ...circle(id), body: { role } }),
+    api.POST('/api/v1/circles/{circle_id}/member-invites', {
+      ...circle(id),
+      body: {
+        role: toServerRole(role),
+        country_code: invitee.countryCode,
+        mobile_number: invitee.mobile,
+        grants: grants ?? null,
+      },
+    }),
   );
-  return { code: out.code, url: inviteUrl(out.code), role: out.role, expires_at: out.expires_at };
+  return {
+    code: out.code,
+    url: inviteUrl(out.code),
+    role: fromServerRole(out.role),
+    expires_at: out.expires_at,
+    grants: out.grants,
+    scope_version: out.scope_version,
+  };
 }
 
 /** The real server names who answered by their account id, which is no name to show. */
@@ -227,8 +270,9 @@ export async function startDrill(householdId: string): Promise<DrillOut> {
 
 /**
  * C8: answer the drill from the app (POST /circles/{id}/drills/{drill_id}/ack, with the signed-in person's token).
- * The drill passes and the household becomes protected. A caregiver (admin or viewer) may always answer; the wearer
- * only while no caregiver is in the household, else `403 forbidden`. `409 drill_not_running` once it ended.
+ * The drill passes and the household becomes protected. Only an Admin (guardian) may answer, or the wearer while no
+ * Admin is active; anyone else gets `403 insufficient_role` (viewers and caregivers never answer).
+ * `409 drill_not_running` once it ended.
  */
 export async function acknowledgeDrill(householdId: string, drillId: string): Promise<DrillOut> {
   const id = await realHouseholdId(householdId);

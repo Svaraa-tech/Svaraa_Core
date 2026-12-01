@@ -2,6 +2,8 @@ import type { DeviceOut, HouseholdOut } from '@/services/api/pending';
 import type { components } from '@/services/api/schema';
 
 type S = components['schemas'];
+/** The server's pendant (the generated name is long: two schemas are called DeviceOut). */
+type ServerDevice = S['app__models__schemas__devices__DeviceOut'];
 type Profile = S['ProfileOut'];
 export type MockUser = Profile & { key: string; mobile?: string };
 
@@ -32,7 +34,7 @@ type Db = {
 };
 
 /** A claimed pendant, in the real API's shape plus the household that holds it. */
-export type MockDevice = S['DeviceOut'] & { householdId: string };
+export type MockDevice = ServerDevice & { householdId: string };
 /** An emergency contact as the mock keeps it: what was sent, plus its id. */
 export type MockContact = S['ContactIn'] & { id: string };
 /** A note as the mock keeps it: the API shape, how many times it was read, and whether processing will fail. */
@@ -49,8 +51,8 @@ export type HouseholdSetup = {
   consents: { version: string; given_at: string }[];
   /** In alert order. */
   contacts: MockContact[];
-  /** Open invites, newest last. */
-  invites: S['MemberInviteOut'][];
+  /** Open invites, newest last, with the number each was sent to. */
+  invites: (S['MemberInviteOut'] & { mobile: string })[];
   drills: S['DrillOut'][];
   /** Reminders (services/mocks/reminders.ts) and the schedule version, which changes on every change. */
   reminders: S['ReminderOut'][];
@@ -276,10 +278,10 @@ export function updateState(householdId: string): void {
   s.state = verified && s.contacts.length > 0 ? 'active' : 'pending_pairing';
 }
 
-const withoutHousehold = ({ householdId: _h, ...d }: MockDevice): S['DeviceOut'] => d;
+const withoutHousehold = ({ householdId: _h, ...d }: MockDevice): ServerDevice => d;
 
 /** Claim the pendant behind a box code for this household. Claiming twice returns the same pendant. */
-export function claimDevice(householdId: string, code: string): S['DeviceOut'] | 'device_already_claimed' {
+export function claimDevice(householdId: string, code: string): ServerDevice | 'device_already_claimed' {
   const found = db.claimed.get(code);
   if (found) return found.householdId === householdId ? withoutHousehold(found) : 'device_already_claimed';
   const device: MockDevice = {
@@ -292,6 +294,8 @@ export function claimDevice(householdId: string, code: string): S['DeviceOut'] |
     attestation: null,
     checks_passed_at: null,
     last_seen_at: null,
+    gateway_epoch: 0,
+    quarantined_at: null,
     householdId,
   };
   db.claimed.set(code, device);
@@ -299,7 +303,7 @@ export function claimDevice(householdId: string, code: string): S['DeviceOut'] |
 }
 
 /** The pendant as the API answers it. */
-export const deviceOut = (d: MockDevice): S['DeviceOut'] => withoutHousehold(d);
+export const deviceOut = (d: MockDevice): ServerDevice => withoutHousehold(d);
 
 /** For tests: the setup record (contacts without their ids) of this household. */
 export function mockSetupOf(householdId: string) {
