@@ -89,7 +89,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in with Google
-         * @description Send the ID token from native Google Sign-In. The user can add a mobile number afterwards via `/auth/mobile/*`.
+         * @description Send the ID token from native Google Sign-In. The Google account is matched by its subject, never by email: if the email already belongs to a different Svaraa account this answers 409 `link_proof_required`; the person signs in with their phone and links Google from settings (`POST /auth/identities/google`). The user can add a mobile number afterwards via `/auth/mobile/*`.
          */
         post: operations["google_sign_in_api_v1_auth_google_post"];
         delete?: never;
@@ -167,8 +167,132 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm the code and save the mobile number */
+        /**
+         * Confirm the code and save the mobile number
+         * @description Adding a first number needs only the code sent to it. Replacing an existing number also needs `step_up_otp`, a code from `POST /me/step-up` sent to the current number (400 `otp_required` without it), or, when that number is lost, the `change_mobile` permit from `POST /auth/recovery` as `recovery_permit`.
+         */
         post: operations["mobile_verify_api_v1_auth_mobile_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My sign-in methods
+         * @description The phone number and the Google account this account can sign in with (ST05).
+         */
+        get: operations["sign_in_methods_api_v1_auth_identities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/identities/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a Google account
+         * @description Needs fresh proof of both sides: `otp` from `POST /me/step-up` (sent to this account's number) and a fresh Google ID token. 409 `google_already_linked` if one is linked already, `identity_taken` if that Google account belongs to another Svaraa account, `mobile_required` if this account has no number to confirm with.
+         */
+        post: operations["link_google_api_v1_auth_identities_google_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/identities/google/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlink the Google account
+         * @description Needs `otp` from `POST /me/step-up`. Refused with 409 `last_sign_in_method` while Google is the only way to sign in: add a mobile number first. The account's email is removed with it.
+         */
+        post: operations["unlink_google_api_v1_auth_identities_google_unlink_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many recovery codes are left */
+        get: operations["recovery_status_api_v1_auth_recovery_codes_get"];
+        put?: never;
+        /**
+         * Make a new set of recovery codes
+         * @description Ten single-use codes for signing in when SMS cannot be received. Shown only now; save them somewhere safe. Every earlier code stops working. Needs `otp` from `POST /me/step-up`.
+         */
+        post: operations["create_recovery_codes_api_v1_auth_recovery_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with a recovery code
+         * @description When SMS to your number cannot be received. Send the account's number and one unused recovery code. Returns a normal session plus single-use permits (one hour): `change_mobile` to move to a new number, and for a wearer whose phone was the pendant's gateway, `rebind` to move the pendant to this phone. A wrong number and a wrong code look the same; 5 wrong tries an hour per number.
+         */
+        post: operations["recover_api_v1_auth_recovery_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current terms of use and privacy notice
+         * @description Public. Show these, then accept them with `POST /me/legal-acceptances`, sending back each `version` and `text_sha256`.
+         */
+        get: operations["documents_api_v1_legal_documents_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -216,6 +340,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/contexts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * After sign-in: my circles, pending requests and where to go next
+         * @description Call right after sign-in (and on every app start) before rendering anything private. `route` is decided on the server: accept the terms first, then the selected circle (`resume_setup` for a wearer with unfinished setup, else `home`), then a circle picker, a setup link waiting for my number, a pending join request, the first-time intro, or role selection. Send the circle the app last showed as `circle_id`; it is used only while it is still an active membership.
+         */
+        get: operations["contexts_api_v1_me_contexts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/legal-acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the terms of use and the privacy notice
+         * @description Send back the `version` and `text_sha256` of each document you showed (from `GET /legal/documents`). Every role accepts the same documents. 409 `legal_version_outdated` or `legal_text_changed` means show the current text and ask again. Accepting the same version twice is harmless.
+         */
+        post: operations["accept_legal_api_v1_me_legal_acceptances_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/home": {
         parameters: {
             query?: never;
@@ -225,7 +389,7 @@ export interface paths {
         };
         /**
          * Home: my circles, what to do next, setup progress
-         * @description One entry per circle you belong to, with your role, its state, the single `next_action` for you, `notices` for the wearer and admins (these replace push in v0), and the setup checklist. Empty until you start setup.
+         * @description One entry per circle you belong to, with your role, its state, the single `next_action` for you, `notices` for the wearer and guardians (these replace push in v0), and the setup checklist. Empty until you start setup.
          */
         get: operations["home_api_v1_me_home_get"];
         put?: never;
@@ -287,7 +451,7 @@ export interface paths {
         put?: never;
         /**
          * Send myself a code to confirm a sensitive action
-         * @description Sends an OTP to your own verified mobile number (60 second resend cooldown). Send it back as `otp` on the action: promoting a viewer to admin, approving an admin, demoting or removing an admin, releasing a device, transferring the caretaker or the wearer, or cancelling the circle. Five wrong codes an hour lock further attempts.
+         * @description Sends an OTP to your own verified mobile number (60 second resend cooldown). Send it back as `otp` on the action: promoting someone to guardian or demoting a guardian, approving or removing a guardian, releasing a device, handing over the wearer, cancelling the circle, linking or unlinking Google, or replacing your mobile number (as `step_up_otp`). Five wrong codes an hour lock further attempts.
          */
         post: operations["step_up_api_v1_me_step_up_post"];
         delete?: never;
@@ -307,7 +471,7 @@ export interface paths {
         put?: never;
         /**
          * Start a circle (wearer-first or caretaker-led)
-         * @description `wearer_first` (C1): creates the circle, makes you its wearer, and records consent in one step; the circle starts at `pending_pairing`. `caretaker_led` (D1): creates an empty `draft` with you as its admin. A user can be the wearer of one circle only, and an admin/viewer of at most 10.
+         * @description `wearer_first` (C1): creates the circle, makes you its wearer, and records consent in one step; the circle starts at `pending_pairing`. `caretaker_led` (D1): creates an empty `draft` with you as its guardian. A user can be the wearer of one circle only, and a guardian, viewer or caretaker of at most 10.
          */
         post: operations["create_circle_api_v1_circles_post"];
         delete?: never;
@@ -366,7 +530,7 @@ export interface paths {
         put?: never;
         /**
          * Add an emergency contact
-         * @description Name and number only; the contact needs no account. Up to 5 per circle. The wearer's own number is rejected.
+         * @description Name and number only; the contact needs no account and never becomes a member. Up to 5 per circle. The wearer's own number is rejected. `sos_enabled` (default true) decides whether they are alerted and count towards the SOS plan.
          */
         post: operations["add_contact_api_v1_circles__circle_id__contacts_post"];
         delete?: never;
@@ -387,13 +551,77 @@ export interface paths {
         post?: never;
         /**
          * Remove an emergency contact
-         * @description Positions close up. Removing the last contact drops an active circle back to `pending_pairing`.
+         * @description Positions close up. Once the wearer has joined, the last enabled contact cannot be removed (409 `sos_plan_required`) unless the wearer has recorded that there is nobody to alert.
          */
         delete: operations["delete_contact_api_v1_circles__circle_id__contacts__contact_id__delete"];
         options?: never;
         head?: never;
-        /** Edit an emergency contact */
+        /**
+         * Edit an emergency contact
+         * @description Turning off `sos_enabled` on the last enabled contact is refused with 409 `sos_plan_required` once the wearer has joined, unless the wearer has recorded that there is nobody to alert.
+         */
         patch: operations["patch_contact_api_v1_circles__circle_id__contacts__contact_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/sos-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The SOS plan: who would be alerted
+         * @description Ready with one emergency contact that has SOS on, or the wearer's own solo acknowledgement. Guardians, invites and notification permission never count.
+         */
+        get: operations["sos_plan_api_v1_circles__circle_id__sos_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/sos-plan/solo-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The solo acknowledgement wording */
+        get: operations["solo_text_api_v1_circles__circle_id__sos_plan_solo_text_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/sos-plan/solo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that there is nobody to alert (wearer only)
+         * @description W16. Only the wearer, personally. Send back the version and hash of the wording shown; 409 `solo_ack_outdated` if it changed. Repeating it is harmless.
+         */
+        post: operations["record_solo_api_v1_circles__circle_id__sos_plan_solo_post"];
+        /**
+         * Withdraw the solo acknowledgement (wearer only)
+         * @description Refused with 409 `sos_plan_required` while there is no enabled emergency contact.
+         */
+        delete: operations["withdraw_solo_api_v1_circles__circle_id__sos_plan_solo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/circles/{circle_id}/setup-link": {
@@ -407,7 +635,7 @@ export interface paths {
         put?: never;
         /**
          * Create or resend the wearer's setup link (D4)
-         * @description Admins only. Needs your own profile name, the pendant claimed, the wearer's name and mobile, and at least one emergency contact. Any earlier open link is revoked and the circle moves to `pending_consent` for 14 days. The URL carries only a random token, expires in 72 hours and works only for the wearer's number. It is returned once.
+         * @description Guardians only. Needs your own profile name, the pendant claimed, the wearer's name and mobile, and at least one emergency contact. Any earlier open link is revoked and the circle moves to `pending_consent` for 14 days. The URL carries only a random token, expires in 72 hours and works only for the wearer's number. It is returned once.
          */
         post: operations["create_setup_link_api_v1_circles__circle_id__setup_link_post"];
         /** Cancel the open setup link */
@@ -457,6 +685,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/circles/{circle_id}/setup/defer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use the apps now, set up the pendant later (wearer only)
+         * @description PD03. Home opens instead of the setup steps; safety stays shown as not ready (`safety_ready: false`) until the pendant is paired and practised. Claiming a pendant ends it. `DELETE` goes back to the setup steps.
+         */
+        post: operations["defer_setup_api_v1_circles__circle_id__setup_defer_post"];
+        /** Go back to the setup steps */
+        delete: operations["resume_setup_api_v1_circles__circle_id__setup_defer_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/setup-assistance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Help that is allowed right now */
+        get: operations["list_assistance_api_v1_circles__circle_id__setup_assistance_get"];
+        put?: never;
+        /**
+         * Let a guardian help with setup for 30 minutes (wearer only)
+         * @description AS01. The guardian may pair the pendant and record the checks, on your phone only (your phone stays the gateway). Consent, the solo acknowledgement, the practice SOS, rebinding, replacing and releasing stay yours. A new grant ends the earlier one. Needs your OTP.
+         */
+        post: operations["grant_assistance_api_v1_circles__circle_id__setup_assistance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/setup-assistance/{assistance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End the help now (the wearer or the helper) */
+        delete: operations["end_assistance_api_v1_circles__circle_id__setup_assistance__assistance_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/claim": {
         parameters: {
             query?: never;
@@ -468,7 +755,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a pendant with the code from its box
-         * @description Reserves the pendant for the circle (`claimed_unverified`); it is verified later, when the wearer pairs it. Caller must be the circle's wearer or an admin. Scanning again from the same circle is harmless. `409 device_already_claimed` means another circle holds it (screen E5): use `/devices/disputes` if it is yours. Up to 5 pendants per circle. **Mock codes:** in development and staging (never production) any code starting with `MOCK`, e.g. `MOCK-1`, creates a keyless mock pendant on the spot and claims it; each distinct code is a different pendant, and claiming the same one from another circle answers `device_already_claimed`. Pairing it verifies as `press_only`.
+         * @description Reserves the pendant for the circle (`claimed_unverified`); it is verified later, when the wearer pairs it. Caller must be the circle's wearer or a guardian. Scanning again from the same circle is harmless. `409 device_already_claimed` means another circle holds it (screen E5): use `/devices/disputes` if it is yours. Up to 5 pendants per circle. **Mock codes:** in development and staging (never production) any code starting with `MOCK`, e.g. `MOCK-1`, creates a keyless mock pendant on the spot and claims it; each distinct code is a different pendant, and claiming the same one from another circle answers `device_already_claimed`. Pairing it verifies as `press_only`.
          */
         post: operations["claim_api_v1_devices_claim_post"];
         delete?: never;
@@ -544,8 +831,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Release a pendant (wearer or admin)
-         * @description Needs your OTP (`otp`, from `POST /me/step-up`). Returns the pendant to unclaimed and invalidates its old box token, so support issues a new one. An active circle without a verified pendant drops back to `pending_pairing`.
+         * Undo a claim that was never paired (wearer or guardian)
+         * @description Needs your OTP (`otp`, from `POST /me/step-up`). For a pendant claimed but never paired (a wrong box, or a draft being set up). Returns it to unclaimed and invalidates its old box token. A paired pendant answers 409 `release_needs_device_proof`: use `release/prepare` and `release/commit`, or `report-lost`.
          */
         post: operations["release_api_v1_devices__device_id__release_post"];
         delete?: never;
@@ -568,6 +855,146 @@ export interface paths {
          * @description For `device_already_claimed` (E5) when you hold the box token, e.g. a second-hand purchase. Support reviews it; nothing changes automatically in v0.
          */
         post: operations["dispute_api_v1_devices_disputes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/rebind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move the pendant to this phone (wearer only, RC05)
+         * @description For a new or recovered phone. First `POST /devices/{id}/pairing/challenge` and have the pendant sign the nonce. Needs fresh proof: `otp` from `POST /me/step-up`, or the `rebind` permit from `POST /auth/recovery` when the old number is lost. The old phone stops being a gateway, `gateway_epoch` moves on, and the checks and the practice SOS must be done again.
+         */
+        post: operations["rebind_api_v1_devices__device_id__rebind_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a lost or broken pendant (wearer only, DV02)
+         * @description Claims the new pendant from its box code and quarantines the old one, so nobody can claim it. The circle, members, contacts and data stay. Pair, check and practise with the new pendant. Needs your OTP.
+         */
+        post: operations["replace_api_v1_devices__device_id__replace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/report-lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a pendant lost (wearer only)
+         * @description Quarantines it: nobody who finds it can claim or pair it. Needs your OTP.
+         */
+        post: operations["report_lost_api_v1_devices__device_id__report_lost_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/release/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start releasing a pendant to someone else (wearer only, DV03)
+         * @description Needs your OTP. Returns a nonce for the pendant to sign once it is reset. Valid 10 minutes.
+         */
+        post: operations["release_prepare_api_v1_devices__device_id__release_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/release/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the release with the pendant's reset proof
+         * @description Releases the pendant and returns a fresh box code for the next owner (shown once). The circle and everything in it stay with you.
+         */
+        post: operations["release_commit_api_v1_devices__device_id__release_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the pendant's battery (from the gateway phone)
+         * @description Only the phone the pendant is paired to. Readings with an older or repeated `sequence` are ignored (`accepted: false`).
+         */
+        post: operations["telemetry_api_v1_devices__device_id__telemetry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Battery and charging status (wearer or guardian)
+         * @description From real readings only. Low at 20 %, critical at 10 %; a reading older than 15 minutes is `unknown` (last-known shown).
+         */
+        get: operations["health_api_v1_devices__device_id__health_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -685,7 +1112,7 @@ export interface paths {
         put?: never;
         /**
          * Decline to be set up
-         * @description Ends the link and moves the circle to `declined`; the admins see a notice on Home and can send a new link or release the pendant.
+         * @description Ends the link and moves the circle to `declined`; the guardians see a notice on Home and can send a new link or release the pendant.
          */
         post: operations["decline_api_v1_setup_invites_decline_post"];
         delete?: never;
@@ -744,8 +1171,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Acknowledge the drill (admin or viewer, or the wearer when alone)
-         * @description Any admin or viewer of the circle. The wearer may acknowledge their own drill only while no admin or viewer is active in the circle; otherwise `403`. The first pass marks the circle `protected`. `409 drill_not_running` if it expired.
+         * Acknowledge the drill (a guardian, or the wearer when no guardian is active)
+         * @description Any guardian of the circle; viewers and caretakers cannot. The wearer may acknowledge their own drill only while no guardian is active in the circle; otherwise `403`. The first pass marks the circle `protected`. `409 drill_not_running` if it expired.
          */
         post: operations["ack_drill_api_v1_circles__circle_id__drills__drill_id__ack_post"];
         delete?: never;
@@ -785,7 +1212,7 @@ export interface paths {
         get: operations["list_reminders_api_v1_circles__circle_id__reminders_get"];
         put?: never;
         /**
-         * Create a reminder (wearer or admin)
+         * Create a reminder (reminders write access)
          * @description The circle must be `active`. A reminder needs a date **and** a time (`reminder_time_required`), the first occurrence must be at least 10 minutes (`reminder_too_soon`) and at most 90 days (`reminder_too_far_ahead`) from now, and a repeating one runs for at most 90 days (`reminder_runs_too_long`). A circle holds at most 50 active or paused reminders (`409 reminder_limit_reached`, with `details.limit` and `details.count`). Send `X-Timezone` (default `Asia/Kolkata`): `starts_at` is read in that zone and the reminder keeps it.
          */
         post: operations["create_reminder_api_v1_circles__circle_id__reminders_post"];
@@ -829,14 +1256,14 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a reminder (wearer or admin)
+         * Delete a reminder (wearer or guardian)
          * @description Frees its slot. Its history is kept.
          */
         delete: operations["delete_reminder_api_v1_circles__circle_id__reminders__reminder_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Edit a reminder (wearer or admin)
+         * Edit a reminder (reminders write access)
          * @description Only the fields you send change. The time rules are checked again when the time, the rule or the end date changes. A new `starts_at` is read in the request's `X-Timezone` and the reminder takes that zone; edits that do not send `starts_at` keep the reminder's zone. Sending `ends_on: null` resets a repeating reminder to the longest allowed run. A reminder that has already ended is gone (`404`).
          */
         patch: operations["patch_reminder_api_v1_circles__circle_id__reminders__reminder_id__patch"];
@@ -852,7 +1279,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pause a reminder (wearer or admin)
+         * Pause a reminder (reminders write access)
          * @description A paused reminder does not fire but keeps its slot: it still counts towards the circle's 50.
          */
         post: operations["pause_reminder_api_v1_circles__circle_id__reminders__reminder_id__pause_post"];
@@ -872,7 +1299,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Resume a paused reminder (wearer or admin)
+         * Resume a paused reminder (reminders write access)
          * @description A reminder whose time passed while it was paused has ended and is gone (`404`).
          */
         post: operations["resume_reminder_api_v1_circles__circle_id__reminders__reminder_id__resume_post"];
@@ -892,10 +1319,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Run a repeating reminder for another 90 days (wearer or admin)
+         * Run a repeating reminder for another 90 days (reminders write access)
          * @description Moves the end date to 90 days from today (never earlier than it is). One-offs cannot be renewed (`409 reminder_not_recurring`). A reminder that has already ended is gone (`404`).
          */
         post: operations["renew_reminder_api_v1_circles__circle_id__reminders__reminder_id__renew_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/reminders/{reminder_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that a reminder was done or snoozed (reminders write access)
+         * @description Idempotent: sending the same `fired_at` twice returns the first result unchanged, so the pendant can retry safely. Provide `fired_at` from the schedule's `due_at` when calling from the phone or pendant. Leave it out when calling from voice or chat — the server uses the most recently played occurrence (within 2 hours). Returns `422 no_recent_occurrence` when no occurrence has played recently and `fired_at` was not sent.
+         */
+        post: operations["record_reminder_outcome_api_v1_circles__circle_id__reminders__reminder_id__outcome_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -909,12 +1356,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open invite codes (wearer or admin) */
+        /** Open invitations (wearer or guardian) */
         get: operations["list_invites_api_v1_circles__circle_id__member_invites_get"];
         put?: never;
         /**
-         * Create an invite code (wearer or admin)
-         * @description C7. The code is single use and valid 24 hours. Whoever redeems it waits for approval; nothing is shared until a wearer or admin approves. Up to 5 open invites per circle. Creating a code needs no OTP, because it grants nothing yet.
+         * Invite someone (wearer or guardian)
+         * @description The invitation is bound to the person's number and its role is fixed. Only the wearer can invite a guardian; a guardian invites viewers and caretakers. Viewers and caretakers get `grants` (or the role's starter template), which the person reviews before asking to join. The code is single use and valid 24 hours; nothing is shared until someone approves. Up to 5 open invites per circle and one per number. No OTP: an invitation grants nothing by itself.
          */
         post: operations["create_invite_api_v1_circles__circle_id__member_invites_post"];
         delete?: never;
@@ -933,8 +1380,32 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Cancel an invite code */
+        /** Cancel an invitation */
         delete: operations["revoke_invite_api_v1_circles__circle_id__member_invites__invite_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the grants on an invitation
+         * @description Only the grants; the role is fixed. Allowed until the request is decided. If the person already asked to join, they must review and confirm the new grants before anyone can approve them (`scope_version` moves on).
+         */
+        patch: operations["edit_invite_api_v1_circles__circle_id__member_invites__invite_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/member-invites/{invite_id}/reissue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an expired or lost invitation again (IN03)
+         * @description A new code with the same role, grants and number; the old one stops working. The wearer, or the guardian who sent it.
+         */
+        post: operations["reissue_invite_api_v1_circles__circle_id__member_invites__invite_id__reissue_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -948,8 +1419,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Members of the circle (E3)
-         * @description Active members for everyone, the wearer first. The wearer and admins also see people waiting for approval.
+         * Members of the circle
+         * @description Active members for everyone, the wearer first. The wearer and guardians also see live join requests.
          */
         get: operations["list_members_api_v1_circles__circle_id__members_get"];
         put?: never;
@@ -970,8 +1441,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve someone waiting to join (wearer or admin)
-         * @description Approving someone who was invited **as admin** grants admin power, so it needs your OTP (`otp`). Viewers need none.
+         * Approve someone waiting to join
+         * @description A guardian request: the wearer only, with the wearer's OTP (`otp`). A viewer or caretaker request: the wearer or the guardian who sent the invitation. 409 `reconfirmation_required` if the grants changed after they asked; 410 `request_expired` if it lapsed.
          */
         post: operations["approve_api_v1_circles__circle_id__members__user_id__approve_post"];
         delete?: never;
@@ -989,7 +1460,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn down someone waiting to join (wearer or admin) */
+        /**
+         * Turn down someone waiting to join
+         * @description The same people who could approve them.
+         */
         post: operations["reject_api_v1_circles__circle_id__members__user_id__reject_post"];
         delete?: never;
         options?: never;
@@ -997,7 +1471,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/circles/{circle_id}/members/{user_id}": {
+    "/api/v1/circles/{circle_id}/members/{user_id}/grants": {
         parameters: {
             query?: never;
             header?: never;
@@ -1005,16 +1479,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Set a viewer's or caretaker's app grants
+         * @description The wearer for anyone; a guardian for viewers and caretakers. Applies at once and bumps the member's version. A grant never adds administration, delete or export. Send `expected_version` to avoid overwriting someone else's change.
+         */
+        put: operations["set_grants_api_v1_circles__circle_id__members__user_id__grants_put"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Change a member's role (wearer or admin)
-         * @description Between admin and viewer. Promoting a viewer to admin and demoting an admin both need your OTP (`otp`). The wearer's role is fixed, and you cannot change your own.
-         */
-        patch: operations["change_role_api_v1_circles__circle_id__members__user_id__patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/circles/{circle_id}/members/{user_id}/remove": {
@@ -1028,9 +1502,86 @@ export interface paths {
         put?: never;
         /**
          * Remove a member, or leave the circle yourself
-         * @description The wearer can remove anyone except themselves. An admin can remove viewers and other admins. Nobody can remove the wearer, and the wearer cannot leave (transfer the pendant or cancel the circle). Removing an admin needs your OTP (`otp`). To leave, send your own user id; leaving needs no OTP.
+         * @description The wearer can remove anyone except themselves; a guardian can remove viewers and caretakers. Nobody can remove the wearer, and the wearer cannot leave (transfer the pendant or cancel the circle). Removing a guardian needs the wearer's OTP. To leave, send your own user id; leaving needs no OTP. Emergency contacts are not touched.
          */
         post: operations["remove_member_api_v1_circles__circle_id__members__user_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/members/{user_id}/role-offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a member's role or grants (wearer only)
+         * @description A change that only removes access applies at once (`applied: true`). One that adds access (becoming a guardian, viewer to caretaker, any higher grant) is an offer the member accepts in the app; until then their current access stays. Promoting to or demoting from guardian needs your OTP.
+         */
+        post: operations["offer_role_api_v1_circles__circle_id__members__user_id__role_offers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/role-offers/{offer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a role change offer (wearer only) */
+        delete: operations["cancel_offer_api_v1_circles__circle_id__role_offers__offer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/circles/{circle_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who changed access in this circle
+         * @description Newest first. The wearer and guardians see the whole circle's history; viewers and caretakers see only entries about themselves. Permission metadata only, never content.
+         */
+        get: operations["audit_api_v1_circles__circle_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-invites/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at an invitation before joining (IN02)
+         * @description Only for the person whose verified number the invitation was sent to (403 `invite_number_mismatch` otherwise, with nothing revealed). Shows the wearer's and inviter's first names, the fixed role and the grants. Uses nothing up.
+         */
+        post: operations["validate_invite_api_v1_member_invites_validate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1047,10 +1598,121 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Join a circle with an invite code
-         * @description Puts you in the circle's waiting list as `pending_approval`. Strict limits: 5 attempts per hour per user and 20 per IP, right or wrong. You can be an admin or viewer of at most 10 circles.
+         * Ask to join with an invitation
+         * @description Uses the code once and puts you on the waiting list with the grants you reviewed (send their `scope_version`). The request lapses after 24 hours if nobody decides. Asking again with the same code returns the same request. Strict limits: 10 attempts per hour per user and 40 per IP, right or wrong. You can be in at most 10 circles besides your own.
          */
         post: operations["redeem_api_v1_member_invites_redeem_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-invites/{invite_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm changed grants while waiting to join
+         * @description When the inviter changed the grants after you asked to join (`needs_confirmation` in `GET /me/join-requests`).
+         */
+        post: operations["confirm_scope_api_v1_member_invites__invite_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-invites/{invite_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an invitation (M09)
+         * @description Before or after asking to join. Nothing is shared and the invitation ends.
+         */
+        post: operations["decline_invite_api_v1_member_invites__invite_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Circles I am waiting to join */
+        get: operations["my_requests_api_v1_me_join_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/role-offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Role changes waiting for my answer */
+        get: operations["my_offers_api_v1_me_role_offers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/role-offers/{offer_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a role change
+         * @description 409 `role_offer_stale` if your access changed since it was offered (it is then closed; the wearer sends a new one).
+         */
+        post: operations["accept_offer_api_v1_role_offers__offer_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/role-offers/{offer_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep my current role */
+        post: operations["decline_offer_api_v1_role_offers__offer_id__decline_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1170,26 +1832,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/circles/{circle_id}/caretaker-transfers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Hand over a caretaker seat (wearer or admin)
-         * @description An admin hands over their own seat; the wearer can replace any admin by naming them in `from_user_id`. The receiver must already be an active viewer and has 24 hours to accept (`POST /transfers/{id}/accept`). Needs your OTP. On acceptance the receiver becomes admin and the old admin leaves (or stays as a viewer with `keep_as_viewer`).
-         */
-        post: operations["start_caretaker_transfer_api_v1_circles__circle_id__caretaker_transfers_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/circles/{circle_id}/wearer-transfers": {
         parameters: {
             query?: never;
@@ -1200,7 +1842,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Hand the pendant to a different wearer (wearer or admin)
+         * Hand the pendant to a different wearer (wearer or guardian)
          * @description Creates a setup link bound to the new wearer's number; they review, edit and consent through `/setup-invites/*`. Nothing changes until they consent, so the current wearer stays protected meanwhile, and can cancel with `POST /transfers/{id}/cancel`. At consent the old wearer leaves, the new wearer joins, and the pendant goes back to unverified to be paired on the new wearer's phone. Needs your OTP.
          */
         post: operations["start_wearer_transfer_api_v1_circles__circle_id__wearer_transfers_post"];
@@ -1220,47 +1862,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel the circle (wearer, or an admin before a wearer has joined)
+         * Cancel the circle (wearer, or a guardian before a wearer has joined)
          * @description Ends the circle for good: everyone leaves, open links, codes and handovers stop working, a running drill is cancelled and the pendants are released (their old box tokens are invalidated, so support issues new ones). Needs your OTP.
          */
         post: operations["cancel_circle_api_v1_circles__circle_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/transfers/{transfer_id}/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept a caretaker seat
-         * @description You become an admin. (A wearer handover is accepted by consenting through its setup link instead.)
-         */
-        post: operations["accept_transfer_api_v1_transfers__transfer_id__accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/transfers/{transfer_id}/decline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Decline a caretaker seat */
-        post: operations["decline_transfer_api_v1_transfers__transfer_id__decline_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1278,7 +1883,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a transfer
-         * @description The person who started it can withdraw it. The circle's wearer can cancel any pending transfer, including one an admin started (a veto). A wearer handover's setup link stops working with it.
+         * @description The person who started it can withdraw it. The circle's wearer can cancel any pending transfer, including one a guardian started (a veto). A wearer handover's setup link stops working with it.
          */
         post: operations["cancel_transfer_api_v1_transfers__transfer_id__cancel_post"];
         delete?: never;
@@ -1296,7 +1901,7 @@ export interface paths {
         };
         /**
          * Transfers I started, or that involve me
-         * @description Open ones only: handovers I started, a seat I am being handed, a seat I am being replaced from, or the pendant I wear.
+         * @description Open wearer handovers only: ones I started, or the pendant I wear.
          */
         get: operations["my_transfers_api_v1_me_transfers_get"];
         put?: never;
@@ -1345,40 +1950,6 @@ export interface paths {
          *     sent instead of "done" and nothing is saved to history.
          */
         post: operations["chat_stream_api_v1_chat_stream_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/music/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List or search the catalog */
-        get: operations["list_tracks_api_v1_music_tracks_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/music/tracks/{track_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get one track, with a fresh stream link */
-        get: operations["get_track_api_v1_music_tracks__track_id__get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1437,6 +2008,40 @@ export interface paths {
          * @description Without `before`: the newest messages. Scrolling up: pass `older_cursor` as `before` for the page above. Each page is oldest first.
          */
         get: operations["list_messages_api_v1_conversations__conversation_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List or search the catalog */
+        get: operations["list_tracks_api_v1_music_tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/tracks/{track_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one track, with a fresh stream link */
+        get: operations["get_track_api_v1_music_tracks__track_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1738,6 +2343,85 @@ export interface components {
              */
             published_at: string;
         };
+        /** AssistanceIn */
+        AssistanceIn: {
+            /**
+             * Helper User Id
+             * Format: uuid
+             * @description An active guardian of this circle
+             */
+            helper_user_id: string;
+            /**
+             * Steps
+             * @description Defaults to both
+             */
+            steps?: ("pair_device" | "device_checks")[] | null;
+            /**
+             * Otp
+             * @description The wearer's OTP from `POST /me/step-up`
+             */
+            otp?: string | null;
+        };
+        /** AssistanceOut */
+        AssistanceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Helper User Id
+             * Format: uuid
+             */
+            helper_user_id: string;
+            /** Steps */
+            steps: string[];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** AuditEventOut */
+        AuditEventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /**
+             * Action
+             * @example member_approved
+             */
+            action: string;
+            /** Target User Id */
+            target_user_id: string | null;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AuditPageOut */
+        AuditPageOut: {
+            /** Events */
+            events: components["schemas"]["AuditEventOut"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` for the next, older page
+             */
+            next_cursor: string | null;
+        };
         /** Body_upload_note_api_v1_notes_post */
         Body_upload_note_api_v1_notes_post: {
             /**
@@ -1763,31 +2447,6 @@ export interface components {
         };
         /** CancelCircleIn */
         CancelCircleIn: {
-            /**
-             * Otp
-             * @description Your OTP from `POST /me/step-up`
-             */
-            otp?: string | null;
-        };
-        /** CaretakerTransferIn */
-        CaretakerTransferIn: {
-            /**
-             * To User Id
-             * Format: uuid
-             * @description An active viewer of this circle (invite and approve them first if they are not a member)
-             */
-            to_user_id: string;
-            /**
-             * From User Id
-             * @description The admin whose seat is handed over. An admin leaves this out (it is their own seat); the wearer must name the admin to replace.
-             */
-            from_user_id?: string | null;
-            /**
-             * Keep As Viewer
-             * @description The old admin stays in the circle as a viewer instead of leaving
-             * @default false
-             */
-            keep_as_viewer: boolean;
             /**
              * Otp
              * @description Your OTP from `POST /me/step-up`
@@ -1958,9 +2617,10 @@ export interface components {
         };
         /**
          * CircleRole
+         * @description Exactly four roles (V2). "Caregiver" in older documents means caretaker; the old `admin` role is now `guardian`.
          * @enum {string}
          */
-        CircleRole: "wearer" | "admin" | "viewer";
+        CircleRole: "wearer" | "guardian" | "viewer" | "caretaker";
         /**
          * CircleState
          * @enum {string}
@@ -1970,7 +2630,7 @@ export interface components {
          * ClaimState
          * @enum {string}
          */
-        ClaimState: "unclaimed" | "claimed_unverified" | "claimed_verified";
+        ClaimState: "unclaimed" | "claimed_unverified" | "claimed_verified" | "quarantined";
         /** ConsentIn */
         ConsentIn: {
             /**
@@ -2002,6 +2662,12 @@ export interface components {
              * @example 9912347821
              */
             mobile_number: string;
+            /**
+             * Sos Enabled
+             * @description Alerted on SOS. Only enabled contacts count towards the SOS plan
+             * @default true
+             */
+            sos_enabled: boolean;
         };
         /** ContactOut */
         ContactOut: {
@@ -2021,6 +2687,8 @@ export interface components {
              * @description Alert order, 1-based
              */
             position: number;
+            /** Sos Enabled */
+            sos_enabled: boolean;
         };
         /** ContactPatchIn */
         ContactPatchIn: {
@@ -2032,6 +2700,106 @@ export interface components {
             country_code?: string | null;
             /** Mobile Number */
             mobile_number?: string | null;
+            /** Sos Enabled */
+            sos_enabled?: boolean | null;
+        };
+        /** ContextOut */
+        ContextOut: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /** Wearer Name */
+            wearer_name: string | null;
+            role: components["schemas"]["CircleRole"];
+            circle_state: components["schemas"]["CircleState"];
+            /** Protected */
+            protected: boolean;
+            /** Next Action */
+            next_action: string | null;
+            /**
+             * Setup Deferred
+             * @default false
+             */
+            setup_deferred: boolean;
+            /**
+             * Safety Ready
+             * @description Consent, a verified pendant, an SOS plan and a passed practice
+             * @default false
+             */
+            safety_ready: boolean;
+        };
+        /** ContextsOut */
+        ContextsOut: {
+            route: components["schemas"]["RouteOut"];
+            terms: components["schemas"]["TermsStatus"];
+            /**
+             * Contexts
+             * @description Circles where I am an active member, oldest first. Authority never combines across them
+             */
+            contexts: components["schemas"]["ContextOut"][];
+            /**
+             * Pending Requests
+             * @description Circles I asked to join and wait on, newest first
+             */
+            pending_requests: components["schemas"]["PendingRequestOut"][];
+            /**
+             * Pending Setup Invites
+             * @description Live setup links bound to my verified number
+             */
+            pending_setup_invites: number;
+        };
+        /** ConversationListOut */
+        ConversationListOut: {
+            /** Items */
+            items: components["schemas"]["ConversationOut"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` for the next (older) page. Empty on the last page
+             */
+            next_cursor: string | null;
+        };
+        /** ConversationOut */
+        ConversationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Title
+             * @description The first thing the user said, shortened; or the name they gave it
+             */
+            title: string | null;
+            /**
+             * Channel
+             * @description Where the conversation started
+             * @enum {string}
+             */
+            channel: "chat" | "voice";
+            /** Message Count */
+            message_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Last Message At
+             * Format: date-time
+             */
+            last_message_at: string;
+        };
+        /** ConversationTitleIn */
+        ConversationTitleIn: {
+            /** Title */
+            title: string;
+        };
+        /** DeletedOut */
+        DeletedOut: {
+            /** Deleted */
+            deleted: number;
         };
         /** DeviceClaimIn */
         DeviceClaimIn: {
@@ -2048,31 +2816,31 @@ export interface components {
              */
             token: string;
         };
-        /** DeviceOut */
-        DeviceOut: {
+        /** DeviceHealthOut */
+        DeviceHealthOut: {
             /**
-             * Id
+             * Device Id
              * Format: uuid
              */
-            id: string;
-            /** Serial No */
-            serial_no: string;
-            /** Model */
-            model: string;
-            claim_state: components["schemas"]["ClaimState"];
-            /** Claimed At */
-            claimed_at: string | null;
+            device_id: string;
             /**
-             * Verified At
-             * @description Set when the pendant was verified over Bluetooth on the wearer's phone
+             * Status
+             * @description `unknown` when there is no reading or it is older than 15 minutes: show the last-known values only
+             * @enum {string}
              */
-            verified_at: string | null;
-            /** Attestation */
-            attestation: ("signed_challenge" | "press_only") | null;
-            /** Checks Passed At */
-            checks_passed_at: string | null;
-            /** Last Seen At */
-            last_seen_at: string | null;
+            status: "unknown" | "charging" | "critical" | "low" | "normal";
+            /** Battery Pct */
+            battery_pct: number | null;
+            /** Charging */
+            charging: boolean | null;
+            /** Observed At */
+            observed_at: string | null;
+            /** Stale */
+            stale: boolean;
+            /** Firmware Version */
+            firmware_version: string | null;
+            /** Gateway Epoch */
+            gateway_epoch: number;
         };
         /** DisputeIn */
         DisputeIn: {
@@ -2171,6 +2939,29 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** GoogleLinkIn */
+        GoogleLinkIn: {
+            /**
+             * Id Token
+             * @description A fresh ID token from native Google Sign-In
+             */
+            id_token: string;
+            /**
+             * Otp
+             * @description A code from `POST /me/step-up`, sent to the account's current number
+             */
+            otp?: string | null;
+        };
+        /** GoogleMethodOut */
+        GoogleMethodOut: {
+            /** Email */
+            email: string | null;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+        };
         /** GoogleSignInIn */
         GoogleSignInIn: {
             /**
@@ -2178,6 +2969,21 @@ export interface components {
              * @description ID token from native Google Sign-In on the device
              */
             id_token: string;
+        };
+        /** GrantsPatchIn */
+        GrantsPatchIn: {
+            /**
+             * Grants
+             * @description Per app: `off`, `read` or `write`. Viewers and caretakers only; guardians and the wearer always have full access. Missing apps are `off`. Leave out to use the role's starter template
+             */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+            /**
+             * Expected Version
+             * @description The member's `version` you showed; 409 `version_conflict` if it moved
+             */
+            expected_version?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2204,7 +3010,7 @@ export interface components {
             next_action: string | null;
             /**
              * Notices
-             * @description Messages for the wearer and admins that replace push in v0, e.g. `wearer_declined`
+             * @description Messages for the wearer and guardians that replace push in v0, e.g. `wearer_declined`
              */
             notices: string[];
             /** Steps */
@@ -2216,12 +3022,24 @@ export interface components {
             pending_transfers?: components["schemas"]["PendingTransfer"][];
             /**
              * Pending Members
-             * @description Wearer and admins only: people who redeemed an invite code and wait for approval
+             * @description Wearer and guardians only: people who redeemed an invite code and wait for approval
              * @default 0
              */
             pending_members: number;
-            /** @description A practice SOS waiting for an admin or viewer to acknowledge it */
+            /** @description A practice SOS waiting for a guardian to acknowledge it */
             running_drill?: components["schemas"]["RunningDrill"] | null;
+            /**
+             * Setup Deferred
+             * @description The wearer chose to use the apps before setting up a pendant (PD03)
+             * @default false
+             */
+            setup_deferred: boolean;
+            /**
+             * Safety Ready
+             * @description Consent, a verified pendant, an SOS plan and a passed practice. Never claim SOS works otherwise
+             * @default false
+             */
+            safety_ready: boolean;
         };
         /** HomeOut */
         HomeOut: {
@@ -2251,6 +3069,49 @@ export interface components {
              */
             id: string;
         };
+        /** InviteCodeIn */
+        InviteCodeIn: {
+            /**
+             * Code
+             * @description Case and dashes do not matter
+             * @example SVR-4F7K9X
+             */
+            code: string;
+        };
+        /** InvitePreviewOut */
+        InvitePreviewOut: {
+            /**
+             * Invite Id
+             * Format: uuid
+             */
+            invite_id: string;
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /** Wearer First Name */
+            wearer_first_name: string | null;
+            /** Inviter First Name */
+            inviter_first_name: string;
+            /**
+             * Role
+             * @description The role on the invitation. It cannot be changed by the recipient
+             * @enum {string}
+             */
+            role: "guardian" | "viewer" | "caretaker";
+            /** Grants */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+            /** Scope Version */
+            scope_version: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /**
          * InviteRefIn
          * @description Identify the invite by its token, or by `invite_id` from `GET /me/pending-invites` when the token was lost.
@@ -2260,6 +3121,46 @@ export interface components {
             token?: string | null;
             /** Invite Id */
             invite_id?: string | null;
+        };
+        /** InviteScopeIn */
+        InviteScopeIn: {
+            /**
+             * Grants
+             * @description Per app: `off`, `read` or `write`. Viewers and caretakers only; guardians and the wearer always have full access. Missing apps are `off`. Leave out to use the role's starter template
+             */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+        };
+        /** JoinRequestOut */
+        JoinRequestOut: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /**
+             * Invite Id
+             * Format: uuid
+             */
+            invite_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "guardian" | "viewer" | "caretaker";
+            /**
+             * Status
+             * @description Nothing is visible until the wearer (or the guardian who invited you) approves
+             * @constant
+             */
+            status: "pending_approval";
+            /** Grants */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+            /** Scope Version */
+            scope_version: number;
         };
         /** LanguageOut */
         LanguageOut: {
@@ -2273,6 +3174,91 @@ export interface components {
              * @description The language's own name
              */
             label: string;
+        };
+        /** LegalAcceptIn */
+        LegalAcceptIn: {
+            /** Acceptances */
+            acceptances: components["schemas"]["LegalAcceptanceItem"][];
+            /**
+             * Locale
+             * @default en
+             * @example en
+             * @example hi
+             */
+            locale: string;
+        };
+        /** LegalAcceptOut */
+        LegalAcceptOut: {
+            /** Terms Required */
+            terms_required: boolean;
+        };
+        /** LegalAcceptanceItem */
+        LegalAcceptanceItem: {
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "terms" | "privacy_notice";
+            /** Version */
+            version: string;
+            /** Text Sha256 */
+            text_sha256: string;
+        };
+        /** LegalDocumentOut */
+        LegalDocumentOut: {
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "terms" | "privacy_notice";
+            /**
+             * Version
+             * @example 2026-11-v1
+             */
+            version: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Text Sha256
+             * @description Send it back when accepting, so the acceptance is tied to the exact text shown
+             */
+            text_sha256: string;
+        };
+        /** LegalStatusDocument */
+        LegalStatusDocument: {
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "terms" | "privacy_notice";
+            /** Version */
+            version: string;
+            /** Title */
+            title: string;
+            /** Text Sha256 */
+            text_sha256: string;
+            /** Accepted */
+            accepted: boolean;
+        };
+        /** LoginUrlIn */
+        LoginUrlIn: {
+            /**
+             * Client
+             * @description Where the user is sent back after logging in: the phone app (deep link) or the web app
+             * @default app
+             * @enum {string}
+             */
+            client: "app" | "web";
+        };
+        /** LoginUrlOut */
+        LoginUrlOut: {
+            /**
+             * Url
+             * @description Open it: an in-app browser tab on the phone, or the same or a new tab on the web. Valid for 10 minutes, single use.
+             */
+            url: string;
         };
         /**
          * LookupOut
@@ -2297,14 +3283,84 @@ export interface components {
              */
             expires_at: string;
         };
+        /**
+         * MediaItemOut
+         * @description One card in a Spotify row: a song, album, artist or playlist. Play it with POST /spotify/play {uri}.
+         */
+        MediaItemOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "track" | "album" | "artist" | "playlist";
+            /** Id */
+            id: string;
+            /**
+             * Uri
+             * @description Pass to POST /spotify/play
+             */
+            uri: string;
+            /** Name */
+            name: string;
+            /**
+             * Subtitle
+             * @description Singers for a song or album, owner for a playlist
+             */
+            subtitle?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /**
+             * Duration Ms
+             * @description Songs only
+             */
+            duration_ms?: number | null;
+            /**
+             * Track Count
+             * @description Playlists only
+             */
+            track_count?: number | null;
+            /**
+             * Played At
+             * @description Recently played only (ISO time)
+             */
+            played_at?: string | null;
+        };
+        /** MediaPageOut */
+        MediaPageOut: {
+            /** Items */
+            items: components["schemas"]["MediaItemOut"][];
+            /**
+             * Next Offset
+             * @description Pass as `offset` for the next page. Empty on the last page
+             */
+            next_offset?: number | null;
+        };
         /** MemberInviteIn */
         MemberInviteIn: {
             /**
              * Role
-             * @description What the person becomes once a wearer or admin approves them
+             * @description Fixed once created. Only the wearer can invite a guardian
              * @enum {string}
              */
-            role: "admin" | "viewer";
+            role: "guardian" | "viewer" | "caretaker";
+            /**
+             * Country Code
+             * @example +91
+             */
+            country_code: string;
+            /**
+             * Mobile Number
+             * @description The invited person's number; only they can use the code
+             * @example 9812345670
+             */
+            mobile_number: string;
+            /**
+             * Grants
+             * @description Per app: `off`, `read` or `write`. Viewers and caretakers only; guardians and the wearer always have full access. Missing apps are `off`. Leave out to use the role's starter template
+             */
+            grants?: {
+                [key: string]: "off" | "read" | "write";
+            } | null;
         };
         /** MemberInviteItem */
         MemberInviteItem: {
@@ -2317,7 +3373,20 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "viewer";
+            role: "guardian" | "viewer" | "caretaker";
+            /** Grants */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+            /** Scope Version */
+            scope_version: number;
+            /** Mobile Masked */
+            mobile_masked: string | null;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
             /**
              * Expires At
              * Format: date-time
@@ -2341,7 +3410,13 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "viewer";
+            role: "guardian" | "viewer" | "caretaker";
+            /** Grants */
+            grants: {
+                [key: string]: "off" | "read" | "write";
+            };
+            /** Scope Version */
+            scope_version: number;
             /**
              * Expires At
              * Format: date-time
@@ -2360,31 +3435,132 @@ export interface components {
             /** Mobile Masked */
             mobile_masked: string | null;
             role: components["schemas"]["CircleRole"];
-            /** @description `pending_approval` rows are only returned to the wearer and admins */
+            /** @description `pending_approval` rows are only returned to the wearer and guardians */
             status: components["schemas"]["MemberStatus"];
             /** Relationship */
             relationship: string | null;
             /** Joined At */
             joined_at: string | null;
-        };
-        /** MemberRolePatchIn */
-        MemberRolePatchIn: {
             /**
-             * Role
-             * @enum {string}
+             * Grants
+             * @description Viewers and caretakers: per-app level. Empty for the wearer and guardians (full access)
              */
-            role: "admin" | "viewer";
+            grants: {
+                [key: string]: unknown;
+            };
             /**
-             * Otp
-             * @description Required to promote to admin or demote an admin
+             * Version
+             * @description Send as `expected_version` when changing grants
              */
-            otp?: string | null;
+            version: number;
         };
         /**
          * MemberStatus
          * @enum {string}
          */
         MemberStatus: "active" | "pending_approval" | "removed";
+        /** MessageListOut */
+        MessageListOut: {
+            /**
+             * Items
+             * @description Oldest first, ready to show top to bottom
+             */
+            items: components["schemas"]["MessageOut"][];
+            /**
+             * Older Cursor
+             * @description Pass as `before` to load the page above these (older messages). Empty at the start of the conversation
+             */
+            older_cursor: string | null;
+        };
+        /** MessageOut */
+        MessageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+            /**
+             * Events
+             * @description App events this reply caused, e.g. {"type": "music", "action": "play", "tracks": [...]}. Song links are not kept: get a fresh one from GET /music/tracks/{id}
+             */
+            events?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** MobileVerifyIn */
+        MobileVerifyIn: {
+            /**
+             * Country Code
+             * @example +91
+             */
+            country_code: string;
+            /**
+             * Mobile Number
+             * @example 9812345678
+             */
+            mobile_number: string;
+            /**
+             * Code
+             * @example 123456
+             */
+            code: string;
+            /**
+             * Step Up Otp
+             * @description Needed only when this replaces an existing number: a code from `POST /me/step-up`, sent to the current number
+             */
+            step_up_otp?: string | null;
+            /**
+             * Recovery Permit
+             * @description Instead of `step_up_otp`, when the old number is lost: the `change_mobile` permit from `POST /auth/recovery`
+             */
+            recovery_permit?: string | null;
+        };
+        /** MyRequestOut */
+        MyRequestOut: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /** Wearer Name */
+            wearer_name: string | null;
+            role: components["schemas"]["CircleRole"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /**
+             * Expires At
+             * @description The request lapses at this time if nobody decides
+             */
+            expires_at: string | null;
+            /** Invite Id */
+            invite_id: string | null;
+            /** Grants */
+            grants: {
+                [key: string]: unknown;
+            };
+            /** Scope Version */
+            scope_version: number | null;
+            /**
+             * Needs Confirmation
+             * @description The inviter changed the grants: review and confirm them before anyone can approve
+             */
+            needs_confirmation: boolean;
+        };
         /** NewsFiltersOut */
         NewsFiltersOut: {
             /** Categories */
@@ -2563,14 +3739,26 @@ export interface components {
              */
             title: string | null;
         };
-        /**
-         * OtpIn
-         * @description For actions that need the actor's own OTP. Get one from `POST /me/step-up`.
-         */
+        /** NowPlayingOut */
+        NowPlayingOut: {
+            /** Is Playing */
+            is_playing: boolean;
+            /** @description Empty when nothing is loaded, or an ad or podcast is on */
+            track?: components["schemas"]["TrackNowOut"] | null;
+            /** Progress Ms */
+            progress_ms?: number | null;
+            device?: components["schemas"]["app__api__v1__spotify__DeviceOut"] | null;
+            /**
+             * Volume Percent
+             * @description Empty when the device doesn't allow remote volume
+             */
+            volume_percent?: number | null;
+        };
+        /** OtpIn */
         OtpIn: {
             /**
              * Otp
-             * @description Required when the action grants or removes admin power
+             * @description Required when the action grants or removes guardian power
              */
             otp?: string | null;
         };
@@ -2666,6 +3854,23 @@ export interface components {
              */
             expires_at: string;
         };
+        /** PendingRequestOut */
+        PendingRequestOut: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /** Wearer Name */
+            wearer_name: string | null;
+            /** @description The role fixed on the invite; nothing in the circle is visible until approval */
+            role: components["schemas"]["CircleRole"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
         /** PendingTransfer */
         PendingTransfer: {
             /**
@@ -2678,6 +3883,42 @@ export interface components {
              * @description `caretaker` or `wearer`
              */
             kind: string;
+        };
+        /** PhoneMethodOut */
+        PhoneMethodOut: {
+            /**
+             * Mobile Number
+             * @example +919812345678
+             */
+            mobile_number: string;
+            /** Verified At */
+            verified_at: string | null;
+        };
+        /** PlayIn */
+        PlayIn: {
+            /**
+             * Uri
+             * @description What to play: spotify:track:…, spotify:album:…, spotify:playlist:… or spotify:artist:…
+             */
+            uri: string;
+            /**
+             * Context Uri
+             * @description Optional: the album or playlist the song was tapped in, so playback continues with the rest of it (send the song as `uri`)
+             */
+            context_uri?: string | null;
+        };
+        /** PlayerIn */
+        PlayerIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "play" | "pause" | "next" | "previous" | "volume";
+            /**
+             * Volume Percent
+             * @description Required for action=volume
+             */
+            volume_percent?: number | null;
         };
         /** ProfileOut */
         ProfileOut: {
@@ -2708,6 +3949,110 @@ export interface components {
          * @enum {string}
          */
         ProfileStatus: "pending" | "completed" | "skipped";
+        /** RebindIn */
+        RebindIn: {
+            /**
+             * Expected Epoch
+             * @description The pendant's `gateway_epoch` you showed; 409 `gateway_epoch_changed` if it moved
+             */
+            expected_epoch: number;
+            /**
+             * Installation Id
+             * Format: uuid
+             * @description This phone, from `POST /me/installations`: the new gateway
+             */
+            installation_id: string;
+            /**
+             * Signature
+             * @description The pendant's signature of the nonce from `POST /devices/{id}/pairing/challenge`
+             */
+            signature?: string | null;
+            /**
+             * Otp
+             * @description Your OTP from `POST /me/step-up`
+             */
+            otp?: string | null;
+            /**
+             * Recovery Permit
+             * @description Instead of `otp`: the `rebind` permit from a recovery sign-in
+             */
+            recovery_permit?: string | null;
+        };
+        /** RecoveryCodesOut */
+        RecoveryCodesOut: {
+            /**
+             * Codes
+             * @description Shown only now. Each works once. Making a new set ends all of these
+             */
+            codes: string[];
+        };
+        /** RecoveryIn */
+        RecoveryIn: {
+            /**
+             * Country Code
+             * @example +91
+             */
+            country_code: string;
+            /**
+             * Mobile Number
+             * @description The account's number, even though its SMS cannot be received
+             * @example 9812345678
+             */
+            mobile_number: string;
+            /**
+             * Code
+             * @example K7F2Q-X9M3H
+             */
+            code: string;
+        };
+        /** RecoveryPermits */
+        RecoveryPermits: {
+            /**
+             * Change Mobile
+             * @description Send as `recovery_permit` to `POST /auth/mobile/verify` to move to a new number. One hour, single use
+             */
+            change_mobile: string;
+            /**
+             * Rebind
+             * @description Only for a wearer whose phone was the pendant's gateway: send to `POST /devices/{id}/rebind`
+             */
+            rebind?: string | null;
+        };
+        /** RecoverySignInOut */
+        RecoverySignInOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Is New
+             * @description True if this sign-in created the account
+             */
+            is_new: boolean;
+            /**
+             * Terms Required
+             * @description Routing hint: the current terms or privacy notice still need accepting. Then call `GET /me/contexts` for the route
+             */
+            terms_required: boolean;
+            permits: components["schemas"]["RecoveryPermits"];
+        };
+        /** RecoveryStatusOut */
+        RecoveryStatusOut: {
+            /** Remaining */
+            remaining: number;
+            /** Created At */
+            created_at: string | null;
+        };
         /** RedeemIn */
         RedeemIn: {
             /**
@@ -2716,30 +4061,45 @@ export interface components {
              * @example SVR-4F7K9X
              */
             code: string;
-        };
-        /** RedeemOut */
-        RedeemOut: {
             /**
-             * Circle Id
-             * Format: uuid
+             * Scope Version
+             * @description The `scope_version` from the preview you showed. If the invitation changed since, 409 `invite_scope_changed`
              */
-            circle_id: string;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "admin" | "viewer";
-            /**
-             * Status
-             * @description Nothing is visible until a wearer or admin approves
-             * @constant
-             */
-            status: "pending_approval";
+            scope_version?: number | null;
         };
         /** RefreshIn */
         RefreshIn: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** ReleaseCommitIn */
+        ReleaseCommitIn: {
+            /**
+             * Signature
+             * @description Required when `requires_signature`
+             */
+            signature?: string | null;
+        };
+        /** ReleaseCommitOut */
+        ReleaseCommitOut: {
+            device: components["schemas"]["app__models__schemas__devices__DeviceOut"];
+            /**
+             * Claim Code
+             * @description A fresh box code for the next owner. Shown only now; the old one no longer works
+             */
+            claim_code: string;
+        };
+        /** ReleasePrepareOut */
+        ReleasePrepareOut: {
+            /**
+             * Nonce
+             * @description base64url. The pendant signs it as proof that it was reset
+             */
+            nonce: string;
+            /** Expires In */
+            expires_in: number;
+            /** Requires Signature */
+            requires_signature: boolean;
         };
         /** ReminderIn */
         ReminderIn: {
@@ -2846,6 +4206,55 @@ export interface components {
              */
             created_at: string;
         };
+        /** ReminderOutcomeIn */
+        ReminderOutcomeIn: {
+            /**
+             * Outcome
+             * @description 'done': wearer confirmed it. 'snoozed': they want a follow-up soon (the pendant retries on its own schedule).
+             * @enum {string}
+             */
+            outcome: "done" | "snoozed";
+            /**
+             * Fired At
+             * @description The `due_at` from the schedule when this occurrence played. Provide it from the phone/pendant. Leave out when calling from voice or chat — the server finds the most recently played occurrence.
+             */
+            fired_at?: string | null;
+        };
+        /** ReminderOutcomeOut */
+        ReminderOutcomeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reminder Id
+             * Format: uuid
+             */
+            reminder_id: string;
+            /**
+             * Fired At
+             * Format: date-time
+             * @description The occurrence that was recorded, in UTC
+             */
+            fired_at: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "done" | "snoozed" | "missed";
+            /**
+             * Recorded By
+             * @description The user who recorded it; null when recorded by the pendant hardware
+             */
+            recorded_by: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When it was recorded, in UTC
+             */
+            recorded_at: string;
+        };
         /**
          * ReminderPatchIn
          * @description Only the fields you send change.
@@ -2901,6 +4310,116 @@ export interface components {
              * @example 19:00
              */
             until?: string | null;
+        };
+        /** ReplaceIn */
+        ReplaceIn: {
+            /**
+             * Token
+             * @description The new pendant's box code
+             */
+            token: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "lost" | "broken" | "upgraded" | "other";
+            /**
+             * Otp
+             * @description Your OTP from `POST /me/step-up`
+             */
+            otp?: string | null;
+        };
+        /** ReplaceOut */
+        ReplaceOut: {
+            old: components["schemas"]["app__models__schemas__devices__DeviceOut"];
+            new: components["schemas"]["app__models__schemas__devices__DeviceOut"];
+        };
+        /** RoleChangeOut */
+        RoleChangeOut: {
+            /**
+             * Applied
+             * @description True when the change only removed access and is already in effect
+             */
+            applied: boolean;
+            /** @description When the change adds access: the offer the member must accept */
+            offer: components["schemas"]["RoleOfferOut"] | null;
+            member: components["schemas"]["MemberOut"];
+        };
+        /** RoleOfferIn */
+        RoleOfferIn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "guardian" | "viewer" | "caretaker";
+            /**
+             * Grants
+             * @description Per app: `off`, `read` or `write`. Viewers and caretakers only; guardians and the wearer always have full access. Missing apps are `off`. Leave out to use the role's starter template
+             */
+            grants?: {
+                [key: string]: "off" | "read" | "write";
+            } | null;
+            /**
+             * Otp
+             * @description Your OTP from `POST /me/step-up`
+             */
+            otp?: string | null;
+        };
+        /** RoleOfferOut */
+        RoleOfferOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            from_role: components["schemas"]["CircleRole"];
+            to_role: components["schemas"]["CircleRole"];
+            /** Grants */
+            grants: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** RouteOut */
+        RouteOut: {
+            /**
+             * Name
+             * @description Where the app goes next: `accept_terms` (PR01), `home` (W27 / G06 / V06 / C05 by role), `resume_setup` (the wearer's earliest unfinished step, see `next_action`), `choose_context` (several circles), `setup_invite` (a setup link waits for my number, see `GET /me/pending-invites`), `pending_request` (G04 / V04 / C04), `intro` (A07, first-time account) or `choose_role` (A08)
+             * @enum {string}
+             */
+            name: "accept_terms" | "home" | "resume_setup" | "choose_context" | "setup_invite" | "pending_request" | "intro" | "choose_role";
+            /**
+             * Circle Id
+             * @description The circle the route is about, for `home`, `resume_setup` and `pending_request`
+             */
+            circle_id: string | null;
+            role: components["schemas"]["CircleRole"] | null;
+            /**
+             * Next Action
+             * @description The same value as on Home, for `home` and `resume_setup`
+             */
+            next_action: string | null;
         };
         /** RunningDrill */
         RunningDrill: {
@@ -2968,6 +4487,34 @@ export interface components {
              * @description The times still to come, in order. Times that have passed are never listed
              */
             items: components["schemas"]["ScheduleItemOut"][];
+        };
+        /** ScopeConfirmIn */
+        ScopeConfirmIn: {
+            /** Scope Version */
+            scope_version: number;
+        };
+        /** SearchOut */
+        SearchOut: {
+            /**
+             * Tracks
+             * @default []
+             */
+            tracks: components["schemas"]["MediaItemOut"][];
+            /**
+             * Artists
+             * @default []
+             */
+            artists: components["schemas"]["MediaItemOut"][];
+            /**
+             * Albums
+             * @default []
+             */
+            albums: components["schemas"]["MediaItemOut"][];
+            /**
+             * Playlists
+             * @default []
+             */
+            playlists: components["schemas"]["MediaItemOut"][];
         };
         /** SetupConsentIn */
         SetupConsentIn: {
@@ -3078,6 +4625,11 @@ export interface components {
             /** Done */
             done: boolean;
         };
+        /** SignInMethodsOut */
+        SignInMethodsOut: {
+            phone: components["schemas"]["PhoneMethodOut"] | null;
+            google: components["schemas"]["GoogleMethodOut"] | null;
+        };
         /** SignInOut */
         SignInOut: {
             /** Access Token */
@@ -3099,6 +4651,120 @@ export interface components {
              * @description True if this sign-in created the account
              */
             is_new: boolean;
+            /**
+             * Terms Required
+             * @description Routing hint: the current terms or privacy notice still need accepting. Then call `GET /me/contexts` for the route
+             */
+            terms_required: boolean;
+        };
+        /** SoloAckIn */
+        SoloAckIn: {
+            /**
+             * Version
+             * @description The `solo_ack.version` the wearer was shown, from `GET /circles/{id}/sos-plan/solo-text`
+             */
+            version: string;
+            /** Text Sha256 */
+            text_sha256: string;
+        };
+        /** SoloAckTextOut */
+        SoloAckTextOut: {
+            /** Version */
+            version: string;
+            /** Text */
+            text: string;
+            /** Text Sha256 */
+            text_sha256: string;
+        };
+        /** SosPlanOut */
+        SosPlanOut: {
+            /**
+             * Ready
+             * @description An emergency contact with SOS on, or the wearer's own solo acknowledgement
+             */
+            ready: boolean;
+            /** Enabled Contacts */
+            enabled_contacts: number;
+            /** Solo Acknowledged At */
+            solo_acknowledged_at: string | null;
+            /** Solo Ack Version */
+            solo_ack_version: string | null;
+            /**
+             * Regional Route Available
+             * @description Whether a supported regional ambulance route exists (W18). False until that integration exists: never promise one
+             */
+            regional_route_available: boolean;
+        };
+        /** StatusOut */
+        StatusOut: {
+            /** Connected */
+            connected: boolean;
+            /**
+             * Needs Reconnect
+             * @description Linked before the library permissions existed: ask the user to connect Spotify again to see recent, top, liked songs and playlists. Playback still works meanwhile
+             * @default false
+             */
+            needs_reconnect: boolean;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Product
+             * @description "premium" is needed for playback
+             */
+            product?: string | null;
+            /**
+             * Devices
+             * @description Phones, computers and speakers with Spotify open (the Spotify web player counts). Empty: nothing to play on yet
+             * @default []
+             */
+            devices: components["schemas"]["app__api__v1__spotify__DeviceOut"][];
+        };
+        /** StepUpIn */
+        StepUpIn: {
+            /**
+             * Otp
+             * @description A code from `POST /me/step-up`, sent to the account's current number
+             */
+            otp?: string | null;
+        };
+        /** TelemetryIn */
+        TelemetryIn: {
+            /** Battery Pct */
+            battery_pct: number;
+            /** Charging */
+            charging: boolean;
+            /**
+             * Observed At
+             * Format: date-time
+             * @description When the pendant measured it, with a timezone
+             */
+            observed_at: string;
+            /**
+             * Sequence
+             * @description Increases with every reading; an older or repeated one is ignored
+             */
+            sequence: number;
+            /** Firmware Version */
+            firmware_version?: string | null;
+        };
+        /** TelemetryOut */
+        TelemetryOut: {
+            /**
+             * Accepted
+             * @description False when the reading was older than one already stored
+             */
+            accepted: boolean;
+            health: components["schemas"]["DeviceHealthOut"];
+        };
+        /** TermsStatus */
+        TermsStatus: {
+            /**
+             * Required
+             * @description True until every current document is accepted
+             */
+            required: boolean;
+            /** Documents */
+            documents: components["schemas"]["LegalStatusDocument"][];
         };
         /** TokenIn */
         TokenIn: {
@@ -3123,6 +4789,25 @@ export interface components {
          * @enum {string}
          */
         TrackCategory: "old_song" | "bhajan";
+        /** TrackNowOut */
+        TrackNowOut: {
+            /** Name */
+            name: string;
+            /**
+             * Artists
+             * @description Comma-separated singer names
+             */
+            artists: string;
+            /** Album */
+            album?: string | null;
+            /**
+             * Image Url
+             * @description Album cover, the largest Spotify offers
+             */
+            image_url?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
         /** TrackOut */
         TrackOut: {
             /**
@@ -3169,6 +4854,7 @@ export interface components {
             circle_id: string;
             /**
              * Kind
+             * @description Always `wearer` now; `caretaker` appears only on old, closed records
              * @enum {string}
              */
             kind: "caretaker" | "wearer";
@@ -3180,12 +4866,12 @@ export interface components {
             /**
              * From User
              * Format: uuid
-             * @description The admin handing over (or being replaced), or the current wearer
+             * @description The current wearer
              */
             from_user: string;
             /**
              * To User
-             * @description Caretaker transfers: the member taking the seat
+             * @description Only on old guardian-seat handovers
              */
             to_user: string | null;
             /**
@@ -3271,120 +4957,6 @@ export interface components {
              */
             expires_at: string;
         };
-        /** ConversationTitleIn */
-        ConversationTitleIn: {
-            /** Title */
-            title: string;
-        };
-        /** PlayerIn */
-        PlayerIn: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "play" | "pause" | "next" | "previous" | "volume";
-            /**
-             * Volume Percent
-             * @description Required for action=volume
-             */
-            volume_percent?: number | null;
-        };
-        /** PlayIn */
-        PlayIn: {
-            /**
-             * Uri
-             * @description What to play: spotify:track:…, spotify:album:…, spotify:playlist:… or spotify:artist:…
-             */
-            uri: string;
-            /**
-             * Context Uri
-             * @description Optional: the album or playlist the song was tapped in, so playback continues with the rest of it (send the song as `uri`)
-             */
-            context_uri?: string | null;
-        };
-        /** StatusOut */
-        StatusOut: {
-            /** Connected */
-            connected: boolean;
-            /**
-             * Needs Reconnect
-             * @description Linked before the library permissions existed: ask the user to connect Spotify again to see recent, top, liked songs and playlists. Playback still works meanwhile
-             * @default false
-             */
-            needs_reconnect: boolean;
-            /** Display Name */
-            display_name?: string | null;
-            /**
-             * Product
-             * @description "premium" is needed for playback
-             */
-            product?: string | null;
-            /**
-             * Devices
-             * @description Phones, computers and speakers with Spotify open (the Spotify web player counts). Empty: nothing to play on yet
-             * @default []
-             */
-            devices: components["schemas"]["app__api__v1__spotify__DeviceOut"][];
-        };
-        /** LoginUrlIn */
-        LoginUrlIn: {
-            /**
-             * Client
-             * @description Where the user is sent back after logging in: the phone app (deep link) or the web app
-             * @default app
-             * @enum {string}
-             */
-            client: "app" | "web";
-        };
-        /** DeletedOut */
-        DeletedOut: {
-            /** Deleted */
-            deleted: number;
-        };
-        /** MessageListOut */
-        MessageListOut: {
-            /**
-             * Items
-             * @description Oldest first, ready to show top to bottom
-             */
-            items: components["schemas"]["MessageOut"][];
-            /**
-             * Older Cursor
-             * @description Pass as `before` to load the page above these (older messages). Empty at the start of the conversation
-             */
-            older_cursor: string | null;
-        };
-        /** ConversationOut */
-        ConversationOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Title
-             * @description The first thing the user said, shortened; or the name they gave it
-             */
-            title: string | null;
-            /**
-             * Channel
-             * @description Where the conversation started
-             * @enum {string}
-             */
-            channel: "chat" | "voice";
-            /** Message Count */
-            message_count: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Last Message At
-             * Format: date-time
-             */
-            last_message_at: string;
-        };
         /** DeviceOut */
         app__api__v1__spotify__DeviceOut: {
             /** Name */
@@ -3394,159 +4966,42 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
-        /** LoginUrlOut */
-        LoginUrlOut: {
-            /**
-             * Url
-             * @description Open it: an in-app browser tab on the phone, or the same or a new tab on the web. Valid for 10 minutes, single use.
-             */
-            url: string;
-        };
-        /** MessageOut */
-        MessageOut: {
+        /** DeviceOut */
+        app__models__schemas__devices__DeviceOut: {
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Serial No */
+            serial_no: string;
+            /** Model */
+            model: string;
+            claim_state: components["schemas"]["ClaimState"];
+            /** Claimed At */
+            claimed_at: string | null;
             /**
-             * Role
-             * @enum {string}
+             * Verified At
+             * @description Set when the pendant was verified over Bluetooth on the wearer's phone
              */
-            role: "user" | "assistant";
-            /** Content */
-            content: string;
+            verified_at: string | null;
+            /** Attestation */
+            attestation: ("signed_challenge" | "press_only") | null;
+            /** Checks Passed At */
+            checks_passed_at: string | null;
+            /** Last Seen At */
+            last_seen_at: string | null;
             /**
-             * Events
-             * @description App events this reply caused, e.g. {"type": "music", "action": "play", "tracks": [...]}. Song links are not kept: get a fresh one from GET /music/tracks/{id}
+             * Gateway Epoch
+             * @description Send as `expected_epoch` when rebinding to a new phone
+             * @default 0
              */
-            events?: {
-                [key: string]: unknown;
-            }[];
+            gateway_epoch: number;
             /**
-             * Created At
-             * Format: date-time
+             * Quarantined At
+             * @description Set when the pendant was reported lost or replaced
              */
-            created_at: string;
-        };
-        /** NowPlayingOut */
-        NowPlayingOut: {
-            /** Is Playing */
-            is_playing: boolean;
-            /** @description Empty when nothing is loaded, or an ad or podcast is on */
-            track?: components["schemas"]["TrackNowOut"] | null;
-            /** Progress Ms */
-            progress_ms?: number | null;
-            device?: components["schemas"]["app__api__v1__spotify__DeviceOut"] | null;
-            /**
-             * Volume Percent
-             * @description Empty when the device doesn't allow remote volume
-             */
-            volume_percent?: number | null;
-        };
-        /** ConversationListOut */
-        ConversationListOut: {
-            /** Items */
-            items: components["schemas"]["ConversationOut"][];
-            /**
-             * Next Cursor
-             * @description Pass as `cursor` for the next (older) page. Empty on the last page
-             */
-            next_cursor: string | null;
-        };
-        /** SearchOut */
-        SearchOut: {
-            /**
-             * Tracks
-             * @default []
-             */
-            tracks: components["schemas"]["MediaItemOut"][];
-            /**
-             * Artists
-             * @default []
-             */
-            artists: components["schemas"]["MediaItemOut"][];
-            /**
-             * Albums
-             * @default []
-             */
-            albums: components["schemas"]["MediaItemOut"][];
-            /**
-             * Playlists
-             * @default []
-             */
-            playlists: components["schemas"]["MediaItemOut"][];
-        };
-        /**
-         * MediaItemOut
-         * @description One card in a Spotify row: a song, album, artist or playlist. Play it with POST /spotify/play {uri}.
-         */
-        MediaItemOut: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "track" | "album" | "artist" | "playlist";
-            /** Id */
-            id: string;
-            /**
-             * Uri
-             * @description Pass to POST /spotify/play
-             */
-            uri: string;
-            /** Name */
-            name: string;
-            /**
-             * Subtitle
-             * @description Singers for a song or album, owner for a playlist
-             */
-            subtitle?: string | null;
-            /** Image Url */
-            image_url?: string | null;
-            /**
-             * Duration Ms
-             * @description Songs only
-             */
-            duration_ms?: number | null;
-            /**
-             * Track Count
-             * @description Playlists only
-             */
-            track_count?: number | null;
-            /**
-             * Played At
-             * @description Recently played only (ISO time)
-             */
-            played_at?: string | null;
-        };
-        /** MediaPageOut */
-        MediaPageOut: {
-            /** Items */
-            items: components["schemas"]["MediaItemOut"][];
-            /**
-             * Next Offset
-             * @description Pass as `offset` for the next page. Empty on the last page
-             */
-            next_offset?: number | null;
-        };
-        /** TrackNowOut */
-        TrackNowOut: {
-            /** Name */
-            name: string;
-            /**
-             * Artists
-             * @description Comma-separated singer names
-             */
-            artists: string;
-            /** Album */
-            album?: string | null;
-            /**
-             * Image Url
-             * @description Album cover, the largest Spotify offers
-             */
-            image_url?: string | null;
-            /** Duration Ms */
-            duration_ms?: number | null;
+            quarantined_at?: string | null;
         };
     };
     responses: never;
@@ -3755,6 +5210,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
             422: {
                 headers: {
@@ -3938,7 +5402,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OtpVerifyIn"];
+                "application/json": components["schemas"]["MobileVerifyIn"];
             };
         };
         responses: {
@@ -3985,6 +5449,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Dependency unavailable, e.g. `otp_send_failed` */
             503: {
                 headers: {
@@ -3992,6 +5465,360 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sign_in_methods_api_v1_auth_identities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_google_api_v1_auth_identities_google_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlink_google_api_v1_auth_identities_google_unlink_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recovery_status_api_v1_auth_recovery_codes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryStatusOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_recovery_codes_api_v1_auth_recovery_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recover_api_v1_auth_recovery_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoverySignInOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_api_v1_legal_documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalDocumentOut"][];
                 };
             };
         };
@@ -4114,6 +5941,107 @@ export interface operations {
             };
             /** @description Dependency unavailable, e.g. `otp_send_failed` */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    contexts_api_v1_me_contexts_get: {
+        parameters: {
+            query?: {
+                /** @description The circle the app last had selected */
+                circle_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextsOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Dependency unavailable, e.g. `otp_send_failed` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_legal_api_v1_me_legal_acceptances_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegalAcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalAcceptOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4483,7 +6411,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOut"][];
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"][];
                 };
             };
             /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
@@ -4690,6 +6618,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4778,6 +6715,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sos_plan_api_v1_circles__circle_id__sos_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SosPlanOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    solo_text_api_v1_circles__circle_id__sos_plan_solo_text_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloAckTextOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_solo_api_v1_circles__circle_id__sos_plan_solo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloAckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SosPlanOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_solo_api_v1_circles__circle_id__sos_plan_solo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SosPlanOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5043,6 +7216,317 @@ export interface operations {
             };
         };
     };
+    defer_setup_api_v1_circles__circle_id__setup_defer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircleOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_setup_api_v1_circles__circle_id__setup_defer_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircleOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assistance_api_v1_circles__circle_id__setup_assistance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistanceOut"][];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_assistance_api_v1_circles__circle_id__setup_assistance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistanceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistanceOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    end_assistance_api_v1_circles__circle_id__setup_assistance__assistance_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                assistance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     claim_api_v1_devices_claim_post: {
         parameters: {
             query?: never;
@@ -5062,7 +7546,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOut"];
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
                 };
             };
             /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
@@ -5218,7 +7702,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOut"];
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
                 };
             };
             /** @description Bad request, e.g. `invalid_mobile_number` */
@@ -5307,7 +7791,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOut"];
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
                 };
             };
             /** @description Bad request, e.g. `invalid_mobile_number` */
@@ -5387,7 +7871,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOut"];
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
                 };
             };
             /** @description Bad request, e.g. `invalid_mobile_number` */
@@ -5419,6 +7903,15 @@ export interface operations {
             };
             /** @description Not found, or you are not a member: `circle_not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5511,6 +8004,571 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rebind_api_v1_devices__device_id__rebind_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RebindIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_api_v1_devices__device_id__replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplaceOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_lost_api_v1_devices__device_id__report_lost_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OtpIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__models__schemas__devices__DeviceOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    release_prepare_api_v1_devices__device_id__release_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OtpIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePrepareOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    release_commit_api_v1_devices__device_id__release_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseCommitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseCommitOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    telemetry_api_v1_devices__device_id__telemetry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelemetryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    health_api_v1_devices__device_id__health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceHealthOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6776,6 +9834,69 @@ export interface operations {
             };
         };
     };
+    record_reminder_outcome_api_v1_circles__circle_id__reminders__reminder_id__outcome_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                reminder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderOutcomeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderOutcomeOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_invites_api_v1_circles__circle_id__member_invites_get: {
         parameters: {
             query?: never;
@@ -6903,13 +10024,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -6953,6 +10074,155 @@ export interface operations {
             };
             /** @description Not found, or you are not a member: `circle_not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_invite_api_v1_circles__circle_id__member_invites__invite_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteScopeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteItem"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reissue_invite_api_v1_circles__circle_id__member_invites__invite_id__reissue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7079,6 +10349,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -7145,6 +10433,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -7156,7 +10453,7 @@ export interface operations {
             };
         };
     };
-    change_role_api_v1_circles__circle_id__members__user_id__patch: {
+    set_grants_api_v1_circles__circle_id__members__user_id__grants_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -7168,16 +10465,18 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MemberRolePatchIn"];
+                "application/json": components["schemas"]["GrantsPatchIn"];
             };
         };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
             };
             /** @description Bad request, e.g. `invalid_mobile_number` */
             400: {
@@ -7224,17 +10523,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Rate limited, e.g. `otp_cooldown` */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7332,7 +10622,216 @@ export interface operations {
             };
         };
     };
-    redeem_api_v1_member_invites_redeem_post: {
+    offer_role_api_v1_circles__circle_id__members__user_id__role_offers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleOfferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleChangeOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_offer_api_v1_circles__circle_id__role_offers__offer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circle_id: string;
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_api_v1_circles__circle_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description `next_cursor` from the previous page */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPageOut"];
+                };
+            };
+            /** @description Bad request, e.g. `invalid_mobile_number` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_invite_api_v1_member_invites_validate_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7341,7 +10840,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RedeemIn"];
+                "application/json": components["schemas"]["InviteCodeIn"];
             };
         };
         responses: {
@@ -7351,11 +10850,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RedeemOut"];
+                    "application/json": components["schemas"]["InvitePreviewOut"];
                 };
             };
             /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7406,6 +10914,401 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    redeem_api_v1_member_invites_redeem_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Your role cannot do this: `insufficient_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited, e.g. `otp_cooldown` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_scope_api_v1_member_invites__invite_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decline_invite_api_v1_member_invites__invite_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_requests_api_v1_me_join_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRequestOut"][];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_offers_api_v1_me_role_offers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOfferOut"][];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_offer_api_v1_role_offers__offer_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOfferOut"];
+                };
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_offer_api_v1_role_offers__offer_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or you are not a member: `circle_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7807,95 +11710,6 @@ export interface operations {
             };
         };
     };
-    start_caretaker_transfer_api_v1_circles__circle_id__caretaker_transfers_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                circle_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaretakerTransferIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransferOut"];
-                };
-            };
-            /** @description Bad request, e.g. `invalid_mobile_number` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Your role cannot do this: `insufficient_role` */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found, or you are not a member: `circle_not_found` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Rate limited, e.g. `otp_cooldown` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     start_wearer_transfer_api_v1_circles__circle_id__wearer_transfers_post: {
         parameters: {
             query?: never;
@@ -8068,138 +11882,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    accept_transfer_api_v1_transfers__transfer_id__accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transfer_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CircleOut"];
-                };
-            };
-            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found, or you are not a member: `circle_not_found` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    decline_transfer_api_v1_transfers__transfer_id__decline_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transfer_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ... */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found, or you are not a member: `circle_not_found` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used` */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8411,71 +12093,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_tracks_api_v1_music_tracks_get: {
-        parameters: {
-            query?: {
-                category?: components["schemas"]["TrackCategory"] | null;
-                /** @description Words to match in title (English or Hindi), singer or film */
-                q?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_track_api_v1_music_tracks__track_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                track_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8747,6 +12364,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_tracks_api_v1_music_tracks_get: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["TrackCategory"] | null;
+                /** @description Words to match in title (English or Hindi), singer or film */
+                q?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_track_api_v1_music_tracks__track_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
