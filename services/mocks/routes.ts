@@ -7,6 +7,7 @@ import * as reminders from './reminders';
 import * as music from './music';
 import * as spotify from './spotify';
 import * as notes from './notes';
+import * as access from './access';
 import {
   ackDrillFor,
   authenticate,
@@ -17,7 +18,6 @@ import {
   deviceOut,
   drillNow,
   householdOf,
-  mockHouseholdOf,
   newId,
   newInviteCode,
   findOrCreateUser,
@@ -151,6 +151,24 @@ function inHousehold(ctx: MockContext): { user: MockUser; householdId: string } 
   return { user: auth.user, householdId: household.id };
 }
 
+/** The signed-in user and their active role in the household from `{circle_id}` (wearer or a member), or the error. */
+function asMember(ctx: MockContext): { user: MockUser; access: access.Access } | { error: MockResult } {
+  const auth = authenticate(ctx.headers);
+  if ('code' in auth) return { error: fail(401, auth.code, 'Invalid or expired token') };
+  const found = access.accessTo(auth.user.id, ctx.params.circle_id ?? '');
+  if (!found) return { error: fail(404, 'circle_not_found', 'Circle not found') };
+  return { user: auth.user, access: found };
+}
+
+/** A refused mock call as an error response. */
+const problemOut = (p: access.Problem): MockResult => fail(p.status, p.code, 'Refused');
+
+/** Answer `result` with `status`, or the problem it carries. `null` means done, with no body. */
+function answer(result: unknown, status = 200): MockResult {
+  if (access.isProblem(result)) return problemOut(result);
+  return result === null ? NO_CONTENT : { status, body: result };
+}
+
 /** The household's reminders on the mock backend. */
 const remindersOf = (householdId: string): reminders.ReminderBox =>
   setupOf(householdId) ?? { reminders: [], remindersVersion: 1 };
@@ -261,8 +279,7 @@ export const routes: MockRoute[] = [
         token_type: 'bearer',
         user_id: user.id,
         is_new: isNew,
-        // PENDING BACKEND (mock): no terms to accept yet (PR01 is not built), so never required here.
-        terms_required: false,
+        terms_required: access.termsRequired(user.id),
       };
       return { status: 200, body: out };
     },
@@ -279,8 +296,7 @@ export const routes: MockRoute[] = [
         token_type: 'bearer',
         user_id: user.id,
         is_new: isNew,
-        // PENDING BACKEND (mock): no terms to accept yet (PR01 is not built), so never required here.
-        terms_required: false,
+        terms_required: access.termsRequired(user.id),
       };
       return { status: 200, body: out };
     },
@@ -374,33 +390,15 @@ export const routes: MockRoute[] = [
       return { status: 200, body: toProfile(auth.user) };
     },
   },
-  // A4 · Home: the households this person belongs to (the backend calls them circles). Empty until C1.
+  // A4 · Home: the households this person belongs to (the backend calls them circles): the one they wear, and the
+  // ones they joined as a guardian, viewer or caregiver. Empty until C1 or an approved invitation.
   {
     method: 'GET',
     path: `${API}/me/home`,
     respond: ({ headers }) => {
       const auth = authenticate(headers);
       if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
-      const h = mockHouseholdOf(auth.user.id);
-      const s = h && setupOf(h.id);
-      const circles: S['HomeCircle'][] =
-        h && s
-          ? [
-              {
-                id: h.id,
-                wearer_name: s.wearer?.name ?? null,
-                state: s.state,
-                my_role: 'wearer',
-                protected: s.drills.some((d) => d.status === 'passed'),
-                next_action: null,
-                notices: [],
-                steps: [],
-                pending_members: 0,
-                setup_deferred: false,
-                safety_ready: s.state === 'active' && s.drills.some((d) => d.status === 'passed'),
-              },
-            ]
-          : [];
+      const circles = access.householdsOf(auth.user.id).map(access.homeItem);
       return { status: 200, body: { circles } satisfies S['HomeOut'] };
     },
   },
@@ -551,43 +549,46 @@ export const routes: MockRoute[] = [
       const s = setupOf(h.householdId);
       const at = s?.contacts.findIndex((c) => c.id === ctx.params.contact_id) ?? -1;
       if (!s || at < 0) return fail(404, 'not_found', 'Contact not found');
-      // Like the server once the wearer has joined (always, for wearer-led setup): the SOS plan keeps one contact.
+      // Like the server: the SOS plan keeps one enabled contact, unless the wearer recorded "nobody to alert".
       const enabled = s.contacts.filter((c) => c.sos_enabled);
-      if (enabled.length === 1 && enabled[0]?.id === ctx.params.contact_id)
+      if (!s.soloAck && enabled.length === 1 && enabled[0]?.id === ctx.params.contact_id)
         return fail(409, 'sos_plan_required', 'The SOS plan needs a contact');
       s.contacts.splice(at, 1);
       updateState(h.householdId);
       return NO_CONTENT;
     },
   },
-  // C7: invite one person by number. Single use, valid 24 hours; one open invite per number, up to 5 per household.
+  // C7, G07: invite one person by number. The wearer invites anyone; a guardian invites viewers and caregivers.
+  // Single use, valid 24 hours; one open invite per number, up to 5 per household.
   {
     method: 'POST',
     path: `${API}/circles/{circle_id}/member-invites`,
     respond: (ctx) => {
-      const h = inHousehold(ctx);
-      if ('error' in h) return h.error;
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
       const b = (ctx.body ?? {}) as Partial<S['MemberInviteIn']>;
       if (b.role !== 'guardian' && b.role !== 'viewer' && b.role !== 'caretaker')
         return fail(422, 'validation_error', 'Invalid role');
       const n = readNumber(b);
       if ('error' in n) return n.error;
-      if (n.number === h.user.mobile) return fail(400, 'cannot_invite_self', 'You cannot invite yourself');
-      const s = setupOf(h.householdId);
-      const open = s?.invites ?? [];
-      if (open.some((i) => i.mobile === n.number))
-        return fail(409, 'invite_exists', 'This number already has an open invite');
-      if (open.length >= 5) return fail(409, 'invite_limit_reached', 'Five invites are open');
-      const grants = starterGrants(b.role, b.grants);
+      if (n.number === m.user.mobile) return fail(400, 'cannot_invite_self', 'You cannot invite yourself');
+      const refused = access.canInvite(m.access, b.role, n.number);
+      if (refused) return problemOut(refused);
       const invite: S['MemberInviteOut'] = {
         invite_id: newId(),
         code: newInviteCode(),
         role: b.role,
-        grants,
+        grants: starterGrants(b.role, b.grants),
         scope_version: 1,
         expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
       };
-      s?.invites.push({ ...invite, mobile: n.number });
+      m.access.setup.invites.push({
+        ...invite,
+        mobile: n.number,
+        status: 'pending',
+        createdBy: m.user.id,
+        createdAt: new Date().toISOString(),
+      });
       return { status: 201, body: invite };
     },
   },
@@ -951,6 +952,255 @@ export const routes: MockRoute[] = [
         events: matched?.events ?? [],
       };
       return { status: 200, body: out };
+    },
+  },
+
+  // ---- FE-36 onboarding: terms, routing, invitations, members, SOS plan, setup deferral and setup help ----
+  // PENDING BACKEND: none; these follow the live V2 contract and are mocked only while their area is 'mock'.
+
+  // PR01: the current terms and privacy notice (no sign-in needed).
+  {
+    method: 'GET',
+    path: `${API}/legal/documents`,
+    respond: () => ({ status: 200, body: access.LEGAL_DOCUMENTS }),
+  },
+  {
+    method: 'POST',
+    path: `${API}/me/legal-acceptances`,
+    respond: ({ headers, body }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return answer(access.acceptTerms(auth.user.id, body));
+    },
+  },
+  // A09: where the app goes after sign-in.
+  {
+    method: 'GET',
+    path: `${API}/me/contexts`,
+    respond: ({ headers, query }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return { status: 200, body: access.contexts(auth.user, query?.get('circle_id') ?? null) };
+    },
+  },
+  // A step-up code for a sensitive action. The mock sends nothing; the code is always 0000, like the dev server.
+  {
+    method: 'POST',
+    path: `${API}/me/step-up`,
+    respond: ({ headers }) => {
+      const auth = authenticate(headers);
+      return 'code' in auth ? fail(401, auth.code, 'Invalid or expired token') : NO_CONTENT;
+    },
+  },
+  // IN01, IN02: invitations sent to my number, and checking one by its code.
+  {
+    method: 'GET',
+    path: `${API}/me/invites`,
+    respond: ({ headers }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return { status: 200, body: access.myInvites(auth.user) };
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/member-invites/validate`,
+    respond: ({ headers, body }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return answer(access.validateInvite(auth.user, body));
+    },
+  },
+  // G04, V04, C04: ask to join (by code, or by invite id for my own number), confirm changed grants, or say no.
+  {
+    method: 'POST',
+    path: `${API}/member-invites/redeem`,
+    respond: ({ headers, body }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return answer(access.redeemInvite(auth.user, body));
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/member-invites/{invite_id}/confirm`,
+    respond: ({ headers, body, params }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return answer(access.confirmInvite(auth.user, params.invite_id ?? '', body));
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/member-invites/{invite_id}/decline`,
+    respond: ({ headers, params }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return answer(access.declineInvite(auth.user, params.invite_id ?? ''));
+    },
+  },
+  {
+    method: 'GET',
+    path: `${API}/me/join-requests`,
+    respond: ({ headers }) => {
+      const auth = authenticate(headers);
+      if ('code' in auth) return fail(401, auth.code, 'Invalid or expired token');
+      return { status: 200, body: access.myJoinRequests(auth.user) };
+    },
+  },
+  // W20, IN03: open invitations of a household (wearer or guardian), cancel, change grants, send again.
+  {
+    method: 'GET',
+    path: `${API}/circles/{circle_id}/member-invites`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      if (m.access.role !== 'wearer' && m.access.role !== 'guardian')
+        return fail(403, 'insufficient_role', 'Your role cannot do this');
+      return { status: 200, body: access.liveInvites(m.access.setup) };
+    },
+  },
+  {
+    method: 'DELETE',
+    path: `${API}/circles/{circle_id}/member-invites/{invite_id}`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.revokeInvite(m.access, ctx.params.invite_id ?? '', m.user.id));
+    },
+  },
+  {
+    method: 'PATCH',
+    path: `${API}/circles/{circle_id}/member-invites/{invite_id}`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.editInviteGrants(m.access, ctx.params.invite_id ?? '', ctx.body));
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/member-invites/{invite_id}/reissue`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(
+        access.reissueInvite(m.access, ctx.params.invite_id ?? '', m.user.id, newId, newInviteCode),
+        201,
+      );
+    },
+  },
+  // M01 to M03: members and join requests, approve (a guardian needs the wearer's step-up code), reject, remove or leave.
+  {
+    method: 'GET',
+    path: `${API}/circles/{circle_id}/members`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      return 'error' in m ? m.error : { status: 200, body: access.listMembers(m.access) };
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/members/{user_id}/approve`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.approveMember(m.access, ctx.params.user_id ?? '', m.user.id, ctx.body));
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/members/{user_id}/reject`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.rejectMember(m.access, ctx.params.user_id ?? '', m.user.id));
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/members/{user_id}/remove`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.removeMember(m.access, ctx.params.user_id ?? '', m.user.id, ctx.body));
+    },
+  },
+  // W11 to W18: the SOS plan, and the wearer's own "nobody to alert".
+  {
+    method: 'GET',
+    path: `${API}/circles/{circle_id}/sos-plan`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      return 'error' in m ? m.error : { status: 200, body: access.sosPlan(m.access.setup) };
+    },
+  },
+  {
+    method: 'GET',
+    path: `${API}/circles/{circle_id}/sos-plan/solo-text`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      return 'error' in m ? m.error : { status: 200, body: access.SOLO_TEXT };
+    },
+  },
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/sos-plan/solo`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      const out = access.recordSolo(m.access, ctx.body);
+      if (!access.isProblem(out)) updateState(m.access.householdId);
+      return answer(out);
+    },
+  },
+  {
+    method: 'DELETE',
+    path: `${API}/circles/{circle_id}/sos-plan/solo`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      const out = access.withdrawSolo(m.access);
+      if (!access.isProblem(out)) updateState(m.access.householdId);
+      return answer(out);
+    },
+  },
+  // PD03: use the apps before setting up a pendant, or go back to the setup steps.
+  ...(['POST', 'DELETE'] as const).map((method): MockRoute => ({
+    method,
+    path: `${API}/circles/{circle_id}/setup/defer`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      const refused = access.setDeferred(m.access, method === 'POST');
+      return refused ? problemOut(refused) : { status: 200, body: circleOut(m.access.householdId) };
+    },
+  })),
+  // AS01 to AS03: the wearer lets a guardian help with pairing and the checks for 30 minutes.
+  {
+    method: 'POST',
+    path: `${API}/circles/{circle_id}/setup-assistance`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.allowAssistance(m.access, ctx.body, newId), 201);
+    },
+  },
+  {
+    method: 'GET',
+    path: `${API}/circles/{circle_id}/setup-assistance`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      return 'error' in m ? m.error : { status: 200, body: access.liveAssistance(m.access.setup) };
+    },
+  },
+  {
+    method: 'DELETE',
+    path: `${API}/circles/{circle_id}/setup-assistance/{assistance_id}`,
+    respond: (ctx) => {
+      const m = asMember(ctx);
+      if ('error' in m) return m.error;
+      return answer(access.endAssistance(m.access, ctx.params.assistance_id ?? '', m.user.id));
     },
   },
 ];

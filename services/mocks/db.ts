@@ -31,6 +31,8 @@ type Db = {
   notes: Map<string, MockNote[]>;
   /** User id -> that person's Spotify link (services/mocks/spotify.ts). */
   spotify: Map<string, MockSpotify>;
+  /** User id -> the legal documents they accepted, as "document:version". */
+  legal: Map<string, Set<string>>;
 };
 
 /** A claimed pendant, in the real API's shape plus the household that holds it. */
@@ -39,6 +41,37 @@ export type MockDevice = ServerDevice & { householdId: string };
 export type MockContact = S['ContactIn'] & { id: string };
 /** A note as the mock keeps it: the API shape, how many times it was read, and whether processing will fail. */
 export type MockNote = S['NoteOut'] & { reads: number; willFail: boolean };
+
+/** The roles someone can be invited as, with the server's names (the app calls `caretaker` a caregiver). */
+export type CareRole = 'guardian' | 'viewer' | 'caretaker';
+export type InviteStatus = 'pending' | 'redeemed' | 'approved' | 'rejected' | 'revoked' | 'expired';
+
+/** A member invitation as the mock keeps it: the API shape plus who it was sent to, by whom, and where it stands. */
+export type MockInvite = S['MemberInviteOut'] & {
+  mobile: string;
+  status: InviteStatus;
+  createdBy: string;
+  createdAt: string;
+};
+
+/** A guardian, viewer or caregiver of a household (the wearer is not listed here; see wearerIdOf). */
+export type MockMember = {
+  userId: string;
+  role: CareRole;
+  status: 'active' | 'pending_approval' | 'removed';
+  grants: S['MemberOut']['grants'];
+  version: number;
+  inviteId: string | null;
+  /** The invitation scope the person agreed to; approving needs it to match the invite's current one. */
+  confirmedScope: number | null;
+  requestedAt: string;
+  /** A join request lapses at this time if nobody decides. */
+  pendingExpiresAt: string | null;
+  joinedAt: string | null;
+};
+
+/** Help the wearer allowed a guardian to give with setup (AS01), for 30 minutes. */
+export type MockAssistance = S['AssistanceOut'] & { endedAt: string | null };
 
 /** A phone's Spotify link as the mock keeps it: whether it is connected, what is playing, and the volume. */
 export type MockSpotify = { connected: boolean; playing: boolean; index: number; volume: number };
@@ -51,8 +84,15 @@ export type HouseholdSetup = {
   consents: { version: string; given_at: string }[];
   /** In alert order. */
   contacts: MockContact[];
-  /** Open invites, newest last, with the number each was sent to. */
-  invites: (S['MemberInviteOut'] & { mobile: string })[];
+  /** Member invitations, newest last, in every status. */
+  invites: MockInvite[];
+  /** Guardians, viewers and caregivers, including join requests and people who left. */
+  members: MockMember[];
+  /** The wearer's "nobody to alert" acknowledgement (W16). */
+  soloAck: { version: string; at: string } | null;
+  /** The wearer chose to use the apps before setting up a pendant (PD03). */
+  deferredAt: string | null;
+  assistance: MockAssistance[];
   drills: S['DrillOut'][];
   /** Reminders (services/mocks/reminders.ts) and the schedule version, which changes on every change. */
   reminders: S['ReminderOut'][];
@@ -71,6 +111,7 @@ const fresh = (): Db => ({
   claimed: new Map(),
   notes: new Map(),
   spotify: new Map(),
+  legal: new Map(),
 });
 let db = fresh();
 
@@ -113,7 +154,7 @@ export function openSession(user: MockUser): { access_token: string; refresh_tok
   return { access_token, refresh_token };
 }
 
-const userById = (id: string) => [...db.users.values()].find((u) => u.id === id);
+export const userById = (id: string) => [...db.users.values()].find((u) => u.id === id);
 
 /** The user for `Authorization: Bearer <token>`, or why there is none. */
 export function authenticate(
@@ -207,6 +248,10 @@ export function createHouseholdFor(
     consents: [{ version, given_at: now }],
     contacts: [],
     invites: [],
+    members: [],
+    soloAck: null,
+    deferredAt: null,
+    assistance: [],
     drills: [],
     reminders: [],
     remindersVersion: 1,
@@ -249,6 +294,25 @@ export function notesOf(userId: string): MockNote[] {
 }
 
 export const setupOf = (householdId: string): HouseholdSetup | undefined => db.setup.get(householdId);
+
+/** Every household the mock knows, with its setup record. */
+export const allSetups = (): [string, HouseholdSetup][] => [...db.setup.entries()];
+
+/** The user who wears this household. */
+export function wearerIdOf(householdId: string): string | undefined {
+  for (const [userId, h] of db.households) if (h.id === householdId) return userId;
+  return undefined;
+}
+
+/** The legal documents this user accepted, as "document:version". */
+export function legalOf(userId: string): Set<string> {
+  let accepted = db.legal.get(userId);
+  if (!accepted) {
+    accepted = new Set();
+    db.legal.set(userId, accepted);
+  }
+  return accepted;
+}
 
 /** The household as GET/PATCH /circles answer it. */
 export function circleOut(householdId: string): S['CircleOut'] {

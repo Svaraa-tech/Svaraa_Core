@@ -73,6 +73,21 @@ export function areaOf(
   | 'notesApi'
   | undefined {
   if (path.startsWith('/api/v1/auth/') || path.startsWith('/api/v1/users/')) return 'auth';
+  // Terms (PR01) and the step-up code for sensitive actions belong to the account, like sign-in.
+  if (
+    path.startsWith('/api/v1/legal/') ||
+    path === '/api/v1/me/legal-acceptances' ||
+    path === '/api/v1/me/step-up'
+  )
+    return 'auth';
+  // Routing after sign-in (A09), invitations and join requests (IN, G, V, C screens) go with the household.
+  if (
+    path === '/api/v1/me/contexts' ||
+    path === '/api/v1/me/invites' ||
+    path === '/api/v1/me/join-requests' ||
+    path.startsWith('/api/v1/member-invites/')
+  )
+    return 'household';
   if (path.startsWith('/api/v1/chat/')) return 'ai';
   if (/^\/api\/v1\/circles\/[^/]+\/reminders(\/|$)/.test(path)) return 'remindersApi';
   // Household setup (the backend calls a household a "circle"): the household, its pendant and Home's setup status.
