@@ -693,38 +693,11 @@
         "security": [{ "HTTPBearer": [] }]
       }
     },
-    "/api/v1/me/pending-invites": {
-      "get": {
-        "tags": ["me"],
-        "summary": "Setup links waiting for me",
-        "description": "Open caretaker-led setup links bound to my verified mobile number. The fallback when the link's token was lost across the app install: use `invite_id` with the `/setup-invites/*` endpoints instead of the token.",
-        "operationId": "pending_invites_api_v1_me_pending_invites_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": { "$ref": "#/components/schemas/PendingInviteOut" },
-                  "type": "array",
-                  "title": "Response Pending Invites Api V1 Me Pending Invites Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
-      }
-    },
     "/api/v1/me/step-up": {
       "post": {
         "tags": ["me"],
         "summary": "Send myself a code to confirm a sensitive action",
-        "description": "Sends an OTP to your own verified mobile number (60 second resend cooldown). Send it back as `otp` on the action: promoting someone to guardian or demoting a guardian, approving or removing a guardian, releasing a device, handing over the wearer, cancelling the circle, linking or unlinking Google, or replacing your mobile number (as `step_up_otp`). Five wrong codes an hour lock further attempts.",
+        "description": "Sends an OTP to your own verified mobile number (60 second resend cooldown). Send it back as `otp` on the action: promoting someone to guardian or demoting a guardian, approving or removing a guardian, releasing a device, cancelling the circle, linking or unlinking Google, or replacing your mobile number (as `step_up_otp`). Five wrong codes an hour lock further attempts.",
         "operationId": "step_up_api_v1_me_step_up_post",
         "responses": {
           "204": { "description": "Successful Response" },
@@ -747,8 +720,8 @@
     "/api/v1/circles": {
       "post": {
         "tags": ["circles"],
-        "summary": "Start a circle (wearer-first or caretaker-led)",
-        "description": "`wearer_first` (C1): creates the circle, makes you its wearer, and records consent in one step; the circle starts at `pending_pairing`. `caretaker_led` (D1): creates an empty `draft` with you as its guardian. A user can be the wearer of one circle only, and a guardian, viewer or caretaker of at most 10.",
+        "summary": "Start your own circle as its wearer",
+        "description": "W03: creates the circle, makes you its wearer, and records consent in one step; the circle starts at `pending_pairing`. The wearer always sets up their own circle; guardians, viewers and caretakers join it by invite. A user can be the wearer of one circle only, and a guardian, viewer or caretaker of at most 10.",
         "operationId": "create_circle_api_v1_circles_post",
         "requestBody": {
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CircleCreateIn" } } },
@@ -817,7 +790,7 @@
       "patch": {
         "tags": ["circles"],
         "summary": "Update the wearer's details",
-        "description": "Only the fields you send change. For caretaker-led circles send `wearer_country_code` and `wearer_mobile_number` together; that number is what the setup link is bound to. `relationship` is your own relationship to the wearer.",
+        "description": "Only the fields you send change. `relationship` is your own relationship to the wearer.",
         "operationId": "patch_circle_api_v1_circles__circle_id__patch",
         "security": [{ "HTTPBearer": [] }],
         "parameters": [
@@ -1256,84 +1229,6 @@
           },
           "409": {
             "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/HTTPValidationError" } }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/circles/{circle_id}/setup-link": {
-      "post": {
-        "tags": ["circles"],
-        "summary": "Create or resend the wearer's setup link (D4)",
-        "description": "Guardians only. Needs your own profile name, the pendant claimed, the wearer's name and mobile, and at least one emergency contact. Any earlier open link is revoked and the circle moves to `pending_consent` for 14 days. The URL carries only a random token, expires in 72 hours and works only for the wearer's number. It is returned once.",
-        "operationId": "create_setup_link_api_v1_circles__circle_id__setup_link_post",
-        "security": [{ "HTTPBearer": [] }],
-        "parameters": [
-          {
-            "name": "circle_id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string", "format": "uuid", "title": "Circle Id" }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetupLinkOut" } } }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "409": {
-            "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["circles"],
-        "summary": "Cancel the open setup link",
-        "operationId": "revoke_setup_link_api_v1_circles__circle_id__setup_link_delete",
-        "security": [{ "HTTPBearer": [] }],
-        "parameters": [
-          {
-            "name": "circle_id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string", "format": "uuid", "title": "Circle Id" }
-          }
-        ],
-        "responses": {
-          "204": { "description": "Successful Response" },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "422": {
@@ -2374,244 +2269,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/setup-invites/lookup": {
-      "post": {
-        "tags": ["setup-invites"],
-        "summary": "What is this link? (no sign-in)",
-        "description": "D6. Reveals only the caretaker's first name, the masked number to sign in with, and the status. The token goes in the body, never the URL. `410` with `invite_expired`, `invite_revoked` or `invite_used` when it no longer works.",
-        "operationId": "lookup_api_v1_setup_invites_lookup_post",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TokenIn" } } },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LookupOut" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "429": {
-            "description": "Rate limited, e.g. `otp_cooldown`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/setup-invites/reject": {
-      "post": {
-        "tags": ["setup-invites"],
-        "summary": "'I don't know this person' (no sign-in)",
-        "description": "Kills the link and flags it for support. The caretaker's circle is untouched; they can send a new link.",
-        "operationId": "reject_api_v1_setup_invites_reject_post",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TokenIn" } } },
-          "required": true
-        },
-        "responses": {
-          "204": { "description": "Successful Response" },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "429": {
-            "description": "Rate limited, e.g. `otp_cooldown`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/setup-invites/preview": {
-      "post": {
-        "tags": ["setup-invites"],
-        "summary": "Review what the caretaker entered (sign in first)",
-        "description": "D7. Needs a signed-in user whose verified mobile equals the number the link was sent to; otherwise `403 invite_number_mismatch` (5 wrong attempts lock the link) or `403 mobile_required`. Returns the details, contacts, what the caretaker will see, the consent text and a `snapshot_hash` to send with consent.",
-        "operationId": "preview_api_v1_setup_invites_preview_post",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InviteRefIn" } } },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/SetupPreviewOut" } }
-            }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
-      }
-    },
-    "/api/v1/setup-invites/draft": {
-      "patch": {
-        "tags": ["setup-invites"],
-        "summary": "Correct what the caretaker entered",
-        "description": "Only the fields you send change; `contacts`, if sent, replaces the whole list. Returns the new preview and hash.",
-        "operationId": "edit_draft_api_v1_setup_invites_draft_patch",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetupDraftIn" } } },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/SetupPreviewOut" } }
-            }
-          },
-          "400": {
-            "description": "Bad request, e.g. `invalid_mobile_number`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "409": {
-            "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
-      }
-    },
-    "/api/v1/setup-invites/consent": {
-      "post": {
-        "tags": ["setup-invites"],
-        "summary": "Agree and join the circle as the wearer",
-        "description": "One transaction: the link is used up, you become the circle's wearer, consent is recorded, and the circle moves from `pending_consent` to `pending_pairing`. `409 snapshot_changed` if the details changed since you looked.",
-        "operationId": "consent_api_v1_setup_invites_consent_post",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetupConsentIn" } } },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CircleOut" } } }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "409": {
-            "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
-      }
-    },
-    "/api/v1/setup-invites/decline": {
-      "post": {
-        "tags": ["setup-invites"],
-        "summary": "Decline to be set up",
-        "description": "Ends the link and moves the circle to `declined`; the guardians see a notice on Home and can send a new link or release the pendant.",
-        "operationId": "decline_api_v1_setup_invites_decline_post",
-        "requestBody": {
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InviteRefIn" } } },
-          "required": true
-        },
-        "responses": {
-          "204": { "description": "Successful Response" },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "409": {
-            "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation error (see `fields`), or a precondition such as `profile_name_required`, `reminder_too_soon`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/circles/{circle_id}/drills": {
@@ -3788,7 +3445,7 @@
       "post": {
         "tags": ["members"],
         "summary": "Remove a member, or leave the circle yourself",
-        "description": "The wearer can remove anyone except themselves; a guardian can remove viewers and caretakers. Nobody can remove the wearer, and the wearer cannot leave (transfer the pendant or cancel the circle). Removing a guardian needs the wearer's OTP. To leave, send your own user id; leaving needs no OTP. Emergency contacts are not touched.",
+        "description": "The wearer can remove anyone except themselves; a guardian can remove viewers and caretakers. Nobody can remove the wearer, and the wearer cannot leave (release the pendant or cancel the circle). Removing a guardian needs the wearer's OTP. To leave, send your own user id; leaving needs no OTP. Emergency contacts are not touched.",
         "operationId": "remove_member_api_v1_circles__circle_id__members__user_id__remove_post",
         "security": [{ "HTTPBearer": [] }],
         "parameters": [
@@ -4065,7 +3722,7 @@
       "post": {
         "tags": ["members"],
         "summary": "Ask to join with an invitation",
-        "description": "Uses the code once and puts you on the waiting list with the grants you reviewed (send their `scope_version`). The request lapses after 24 hours if nobody decides. Asking again with the same code returns the same request. Strict limits: 10 attempts per hour per user and 40 per IP, right or wrong. You can be in at most 10 circles besides your own.",
+        "description": "Uses the invitation once and puts you on the waiting list with the grants you reviewed (send their `scope_version`). Send the `code`, or the `invite_id` from `GET /me/invites`; either way the invitation must be for your verified number. The request lapses after 24 hours if nobody decides. Asking again returns the same request. Strict limits: 10 attempts per hour per user and 40 per IP, right or wrong. You can be in at most 10 circles besides your own.",
         "operationId": "redeem_api_v1_member_invites_redeem_post",
         "requestBody": {
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RedeemIn" } } },
@@ -4191,6 +3848,33 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/me/invites": {
+      "get": {
+        "tags": ["members", "me"],
+        "summary": "Invitations waiting for my number",
+        "description": "Open invitations sent to my verified mobile number, newest first, with the same preview as `POST /member-invites/validate`. For someone who installed the app without the code: show them, then ask to join with `POST /member-invites/redeem` and the `invite_id`, or decline. Empty without a verified number.",
+        "operationId": "my_invites_api_v1_me_invites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": { "$ref": "#/components/schemas/InvitePreviewOut" },
+                  "type": "array",
+                  "title": "Response My Invites Api V1 Me Invites Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        },
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/me/join-requests": {
@@ -4679,70 +4363,11 @@
         }
       }
     },
-    "/api/v1/circles/{circle_id}/wearer-transfers": {
-      "post": {
-        "tags": ["transfers"],
-        "summary": "Hand the pendant to a different wearer (wearer or guardian)",
-        "description": "Creates a setup link bound to the new wearer's number; they review, edit and consent through `/setup-invites/*`. Nothing changes until they consent, so the current wearer stays protected meanwhile, and can cancel with `POST /transfers/{id}/cancel`. At consent the old wearer leaves, the new wearer joins, and the pendant goes back to unverified to be paired on the new wearer's phone. Needs your OTP.",
-        "operationId": "start_wearer_transfer_api_v1_circles__circle_id__wearer_transfers_post",
-        "security": [{ "HTTPBearer": [] }],
-        "parameters": [
-          {
-            "name": "circle_id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string", "format": "uuid", "title": "Circle Id" }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WearerTransferIn" } } }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/WearerTransferOut" } }
-            }
-          },
-          "400": {
-            "description": "Bad request, e.g. `invalid_mobile_number`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "403": {
-            "description": "Your role cannot do this: `insufficient_role`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "409": {
-            "description": "Conflict, e.g. `mobile_number_taken`, `invalid_circle_state`, `contact_limit_reached`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "429": {
-            "description": "Rate limited, e.g. `otp_cooldown`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/HTTPValidationError" } }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/circles/{circle_id}/cancel": {
       "post": {
-        "tags": ["transfers"],
-        "summary": "Cancel the circle (wearer, or a guardian before a wearer has joined)",
-        "description": "Ends the circle for good: everyone leaves, open links, codes and handovers stop working, a running drill is cancelled and the pendants are released (their old box tokens are invalidated, so support issues new ones). Needs your OTP.",
+        "tags": ["circles"],
+        "summary": "Cancel the circle (wearer only)",
+        "description": "Ends the circle for good: everyone leaves, open invites stop working, a running drill is cancelled and the pendants are released (their old box tokens are invalidated, so support issues new ones). Needs your OTP.",
         "operationId": "cancel_circle_api_v1_circles__circle_id__cancel_post",
         "security": [{ "HTTPBearer": [] }],
         "parameters": [
@@ -4796,71 +4421,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/transfers/{transfer_id}/cancel": {
-      "post": {
-        "tags": ["transfers"],
-        "summary": "Cancel a transfer",
-        "description": "The person who started it can withdraw it. The circle's wearer can cancel any pending transfer, including one a guardian started (a veto). A wearer handover's setup link stops working with it.",
-        "operationId": "cancel_transfer_api_v1_transfers__transfer_id__cancel_post",
-        "security": [{ "HTTPBearer": [] }],
-        "parameters": [
-          {
-            "name": "transfer_id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string", "format": "uuid", "title": "Transfer Id" }
-          }
-        ],
-        "responses": {
-          "204": { "description": "Successful Response" },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "404": {
-            "description": "Not found, or you are not a member: `circle_not_found`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "410": {
-            "description": "The link is no longer usable: `invite_expired`, `invite_revoked`, `invite_used`",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/HTTPValidationError" } }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/me/transfers": {
-      "get": {
-        "tags": ["transfers", "me"],
-        "summary": "Transfers I started, or that involve me",
-        "description": "Open wearer handovers only: ones I started, or the pendant I wear.",
-        "operationId": "my_transfers_api_v1_me_transfers_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": { "$ref": "#/components/schemas/TransferOut" },
-                  "type": "array",
-                  "title": "Response My Transfers Api V1 Me Transfers Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated: `missing_token`, `invalid_token`, `session_revoked`, `invalid_otp`, ...",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
-          }
-        },
-        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/chat/": {
@@ -6113,20 +5673,20 @@
         "properties": {
           "mode": {
             "type": "string",
-            "enum": ["wearer_first", "caretaker_led"],
+            "const": "wearer_first",
             "title": "Mode",
-            "description": "`wearer_first`: the wearer sets up their own pendant and consents here. `caretaker_led`: creates an empty draft the caretaker fills in (D1)."
+            "description": "Always `wearer_first`: the wearer sets up their own pendant and consents here. (The guardian-led `caretaker_led` mode is retired in V2.)"
           },
           "name": {
             "anyOf": [{ "type": "string", "maxLength": 100, "minLength": 1 }, { "type": "null" }],
             "title": "Name",
-            "description": "Wearer's name. Required for `wearer_first`",
+            "description": "Your name, as the wearer. Required",
             "examples": ["Asha Rao"]
           },
           "date_of_birth": {
             "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }],
             "title": "Date Of Birth",
-            "description": "Wearer's date of birth (YYYY-MM-DD). Required for `wearer_first`; for `caretaker_led` it can be filled in later but must be set before the setup link is sent",
+            "description": "Your date of birth (YYYY-MM-DD). Required",
             "examples": ["1952-03-14"]
           },
           "call_as": {
@@ -6144,7 +5704,7 @@
           },
           "consent": {
             "anyOf": [{ "$ref": "#/components/schemas/ConsentIn" }, { "type": "null" }],
-            "description": "Required for `wearer_first` (the C1 checkbox)"
+            "description": "Required (the consent checkbox on W03)"
           }
         },
         "type": "object",
@@ -6162,11 +5722,6 @@
           },
           "call_as": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Call As" },
           "languages": { "items": { "type": "string" }, "type": "array", "title": "Languages" },
-          "wearer_mobile_masked": {
-            "anyOf": [{ "type": "string" }, { "type": "null" }],
-            "title": "Wearer Mobile Masked",
-            "description": "The number the setup link is bound to, masked"
-          },
           "protected_at": {
             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
             "title": "Protected At",
@@ -6183,7 +5738,6 @@
           "wearer_date_of_birth",
           "call_as",
           "languages",
-          "wearer_mobile_masked",
           "protected_at",
           "my_role",
           "created_at"
@@ -6214,17 +5768,6 @@
             "anyOf": [{ "type": "string", "maxLength": 50 }, { "type": "null" }],
             "title": "Relationship",
             "description": "Your relationship to the wearer, e.g. Mother"
-          },
-          "wearer_country_code": {
-            "anyOf": [{ "type": "string" }, { "type": "null" }],
-            "title": "Wearer Country Code",
-            "description": "Caretaker-led only; send with `wearer_mobile_number`",
-            "examples": ["+91"]
-          },
-          "wearer_mobile_number": {
-            "anyOf": [{ "type": "string" }, { "type": "null" }],
-            "title": "Wearer Mobile Number",
-            "examples": ["9812303302"]
           }
         },
         "type": "object",
@@ -6239,7 +5782,7 @@
       },
       "CircleState": {
         "type": "string",
-        "enum": ["draft", "pending_consent", "pending_pairing", "active", "declined", "expired", "cancelled"],
+        "enum": ["pending_consent", "pending_pairing", "active", "cancelled"],
         "title": "CircleState"
       },
       "ClaimState": {
@@ -6353,14 +5896,14 @@
             "title": "Pending Requests",
             "description": "Circles I asked to join and wait on, newest first"
           },
-          "pending_setup_invites": {
+          "pending_care_invites": {
             "type": "integer",
-            "title": "Pending Setup Invites",
-            "description": "Live setup links bound to my verified number"
+            "title": "Pending Care Invites",
+            "description": "Open invitations sent to my verified number (`GET /me/invites`)"
           }
         },
         "type": "object",
-        "required": ["route", "terms", "contexts", "pending_requests", "pending_setup_invites"],
+        "required": ["route", "terms", "contexts", "pending_requests", "pending_care_invites"],
         "title": "ContextsOut"
       },
       "ConversationListOut": {
@@ -6649,18 +6192,12 @@
             "items": { "type": "string" },
             "type": "array",
             "title": "Notices",
-            "description": "Messages for the wearer and guardians that replace push in v0, e.g. `wearer_declined`"
+            "description": "Messages for the wearer and guardians that replace push in v0, e.g. `consent_withdrawn`"
           },
           "steps": {
             "items": { "$ref": "#/components/schemas/SetupStep" },
             "type": "array",
             "title": "Steps"
-          },
-          "pending_transfers": {
-            "items": { "$ref": "#/components/schemas/PendingTransfer" },
-            "type": "array",
-            "title": "Pending Transfers",
-            "description": "Open caretaker or wearer handovers; the wearer can cancel any of them via `POST /transfers/{id}/cancel`"
           },
           "pending_members": {
             "type": "integer",
@@ -6775,21 +6312,6 @@
           "expires_at"
         ],
         "title": "InvitePreviewOut"
-      },
-      "InviteRefIn": {
-        "properties": {
-          "token": {
-            "anyOf": [{ "type": "string", "maxLength": 128, "minLength": 16 }, { "type": "null" }],
-            "title": "Token"
-          },
-          "invite_id": {
-            "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
-            "title": "Invite Id"
-          }
-        },
-        "type": "object",
-        "title": "InviteRefIn",
-        "description": "Identify the invite by its token, or by `invite_id` from `GET /me/pending-invites` when the token was lost."
       },
       "InviteScopeIn": {
         "properties": {
@@ -6926,22 +6448,6 @@
         "type": "object",
         "required": ["url"],
         "title": "LoginUrlOut"
-      },
-      "LookupOut": {
-        "properties": {
-          "status": { "type": "string", "enum": ["pending", "opened"], "title": "Status" },
-          "caretaker_first_name": { "type": "string", "title": "Caretaker First Name" },
-          "wearer_mobile_masked": {
-            "type": "string",
-            "title": "Wearer Mobile Masked",
-            "description": "The number she must sign in with"
-          },
-          "expires_at": { "type": "string", "format": "date-time", "title": "Expires At" }
-        },
-        "type": "object",
-        "required": ["status", "caretaker_first_name", "wearer_mobile_masked", "expires_at"],
-        "title": "LookupOut",
-        "description": "Everything an unauthenticated holder of the link may learn: no wearer name, nothing private."
       },
       "MediaItemOut": {
         "properties": {
@@ -7589,16 +7095,6 @@
         "type": "object",
         "title": "PairingVerifyIn"
       },
-      "PendingInviteOut": {
-        "properties": {
-          "invite_id": { "type": "string", "format": "uuid", "title": "Invite Id" },
-          "caretaker_first_name": { "type": "string", "title": "Caretaker First Name" },
-          "expires_at": { "type": "string", "format": "date-time", "title": "Expires At" }
-        },
-        "type": "object",
-        "required": ["invite_id", "caretaker_first_name", "expires_at"],
-        "title": "PendingInviteOut"
-      },
       "PendingRequestOut": {
         "properties": {
           "circle_id": { "type": "string", "format": "uuid", "title": "Circle Id" },
@@ -7612,15 +7108,6 @@
         "type": "object",
         "required": ["circle_id", "wearer_name", "role", "requested_at"],
         "title": "PendingRequestOut"
-      },
-      "PendingTransfer": {
-        "properties": {
-          "id": { "type": "string", "format": "uuid", "title": "Id" },
-          "kind": { "type": "string", "title": "Kind", "description": "`caretaker` or `wearer`" }
-        },
-        "type": "object",
-        "required": ["id", "kind"],
-        "title": "PendingTransfer"
       },
       "PhoneMethodOut": {
         "properties": {
@@ -7825,12 +7312,15 @@
       "RedeemIn": {
         "properties": {
           "code": {
-            "type": "string",
-            "maxLength": 32,
-            "minLength": 4,
+            "anyOf": [{ "type": "string", "maxLength": 32, "minLength": 4 }, { "type": "null" }],
             "title": "Code",
             "description": "Case and dashes do not matter",
             "examples": ["SVR-4F7K9X"]
+          },
+          "invite_id": {
+            "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
+            "title": "Invite Id",
+            "description": "Instead of `code`: an invitation from `GET /me/invites`, for someone who no longer has the code"
           },
           "scope_version": {
             "anyOf": [{ "type": "integer" }, { "type": "null" }],
@@ -7839,7 +7329,6 @@
           }
         },
         "type": "object",
-        "required": ["code"],
         "title": "RedeemIn"
       },
       "RefreshIn": {
@@ -8211,13 +7700,13 @@
               "home",
               "resume_setup",
               "choose_context",
-              "setup_invite",
               "pending_request",
+              "care_invite",
               "intro",
               "choose_role"
             ],
             "title": "Name",
-            "description": "Where the app goes next: `accept_terms` (PR01), `home` (W27 / G06 / V06 / C05 by role), `resume_setup` (the wearer's earliest unfinished step, see `next_action`), `choose_context` (several circles), `setup_invite` (a setup link waits for my number, see `GET /me/pending-invites`), `pending_request` (G04 / V04 / C04), `intro` (A07, first-time account) or `choose_role` (A08)"
+            "description": "Where the app goes next: `accept_terms` (PR01), `home` (W27 / G06 / V06 / C05 by role), `resume_setup` (the wearer's earliest unfinished step, see `next_action`), `choose_context` (several circles), `pending_request` (G04 / V04 / C04), `care_invite` (an invitation waits for my number, see `GET /me/invites`; IN02), `intro` (A07, first-time account) or `choose_role` (A08)"
           },
           "circle_id": {
             "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
@@ -8334,132 +7823,6 @@
         },
         "type": "object",
         "title": "SearchOut"
-      },
-      "SetupConsentIn": {
-        "properties": {
-          "token": {
-            "anyOf": [{ "type": "string", "maxLength": 128, "minLength": 16 }, { "type": "null" }],
-            "title": "Token"
-          },
-          "invite_id": {
-            "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
-            "title": "Invite Id"
-          },
-          "version": { "type": "string", "title": "Version", "examples": ["2026-11-v1"] },
-          "snapshot_hash": {
-            "type": "string",
-            "title": "Snapshot Hash",
-            "description": "From the last preview/draft response; consent is refused if the details changed since"
-          }
-        },
-        "type": "object",
-        "required": ["version", "snapshot_hash"],
-        "title": "SetupConsentIn"
-      },
-      "SetupDraftIn": {
-        "properties": {
-          "token": {
-            "anyOf": [{ "type": "string", "maxLength": 128, "minLength": 16 }, { "type": "null" }],
-            "title": "Token"
-          },
-          "invite_id": {
-            "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
-            "title": "Invite Id"
-          },
-          "name": {
-            "anyOf": [{ "type": "string", "maxLength": 100, "minLength": 1 }, { "type": "null" }],
-            "title": "Name"
-          },
-          "date_of_birth": {
-            "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }],
-            "title": "Date Of Birth",
-            "description": "Wearer's date of birth (YYYY-MM-DD)",
-            "examples": ["1952-03-14"]
-          },
-          "call_as": {
-            "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }],
-            "title": "Call As"
-          },
-          "languages": {
-            "anyOf": [{ "items": { "type": "string" }, "type": "array", "maxItems": 10 }, { "type": "null" }],
-            "title": "Languages"
-          },
-          "contacts": {
-            "anyOf": [
-              { "items": { "$ref": "#/components/schemas/ContactIn" }, "type": "array" },
-              { "type": "null" }
-            ],
-            "title": "Contacts",
-            "description": "If sent, replaces the whole contact list (up to 5)"
-          }
-        },
-        "type": "object",
-        "title": "SetupDraftIn"
-      },
-      "SetupLinkOut": {
-        "properties": {
-          "invite_id": { "type": "string", "format": "uuid", "title": "Invite Id" },
-          "url": {
-            "type": "string",
-            "title": "Url",
-            "description": "Put this in the share sheet. It is shown only now and cannot be fetched again",
-            "examples": ["https://svaraa.ai/j/Xk3p9QwR..."]
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Expires At",
-            "description": "When the link stops working (72 hours)"
-          }
-        },
-        "type": "object",
-        "required": ["invite_id", "url", "expires_at"],
-        "title": "SetupLinkOut"
-      },
-      "SetupPreviewOut": {
-        "properties": {
-          "invite_id": { "type": "string", "format": "uuid", "title": "Invite Id" },
-          "circle_id": { "type": "string", "format": "uuid", "title": "Circle Id" },
-          "caretaker_first_name": { "type": "string", "title": "Caretaker First Name" },
-          "wearer_name": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Wearer Name" },
-          "wearer_date_of_birth": {
-            "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }],
-            "title": "Wearer Date Of Birth"
-          },
-          "call_as": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Call As" },
-          "languages": { "items": { "type": "string" }, "type": "array", "title": "Languages" },
-          "contacts": {
-            "items": { "$ref": "#/components/schemas/ContactOut" },
-            "type": "array",
-            "title": "Contacts"
-          },
-          "caretaker_can_see": {
-            "items": { "type": "string" },
-            "type": "array",
-            "title": "Caretaker Can See"
-          },
-          "consent_version": { "type": "string", "title": "Consent Version" },
-          "consent_text": { "type": "string", "title": "Consent Text" },
-          "snapshot_hash": { "type": "string", "title": "Snapshot Hash" },
-          "expires_at": { "type": "string", "format": "date-time", "title": "Expires At" }
-        },
-        "type": "object",
-        "required": [
-          "invite_id",
-          "circle_id",
-          "caretaker_first_name",
-          "wearer_name",
-          "wearer_date_of_birth",
-          "call_as",
-          "languages",
-          "contacts",
-          "caretaker_can_see",
-          "consent_version",
-          "consent_text",
-          "snapshot_hash",
-          "expires_at"
-        ],
-        "title": "SetupPreviewOut"
       },
       "SetupStep": {
         "properties": {
@@ -8648,20 +8011,6 @@
         "required": ["required", "documents"],
         "title": "TermsStatus"
       },
-      "TokenIn": {
-        "properties": {
-          "token": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 16,
-            "title": "Token",
-            "description": "The token from the link, `https://svaraa.ai/j/<token>`"
-          }
-        },
-        "type": "object",
-        "required": ["token"],
-        "title": "TokenIn"
-      },
       "TokenOut": {
         "properties": {
           "access_token": { "type": "string", "title": "Access Token" },
@@ -8716,54 +8065,6 @@
         "required": ["id", "title", "title_hi", "artist", "film", "year", "category", "tags", "stream_url"],
         "title": "TrackOut"
       },
-      "TransferOut": {
-        "properties": {
-          "id": { "type": "string", "format": "uuid", "title": "Id" },
-          "circle_id": { "type": "string", "format": "uuid", "title": "Circle Id" },
-          "kind": {
-            "type": "string",
-            "enum": ["caretaker", "wearer"],
-            "title": "Kind",
-            "description": "Always `wearer` now; `caretaker` appears only on old, closed records"
-          },
-          "initiated_by": { "type": "string", "format": "uuid", "title": "Initiated By" },
-          "from_user": {
-            "type": "string",
-            "format": "uuid",
-            "title": "From User",
-            "description": "The current wearer"
-          },
-          "to_user": {
-            "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
-            "title": "To User",
-            "description": "Only on old guardian-seat handovers"
-          },
-          "to_mobile_masked": {
-            "anyOf": [{ "type": "string" }, { "type": "null" }],
-            "title": "To Mobile Masked",
-            "description": "Wearer transfers: the new wearer's number, masked"
-          },
-          "status": {
-            "type": "string",
-            "enum": ["pending", "accepted", "declined", "expired", "cancelled"],
-            "title": "Status"
-          },
-          "expires_at": { "type": "string", "format": "date-time", "title": "Expires At" }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "circle_id",
-          "kind",
-          "initiated_by",
-          "from_user",
-          "to_user",
-          "to_mobile_masked",
-          "status",
-          "expires_at"
-        ],
-        "title": "TransferOut"
-      },
       "UtteranceOut": {
         "properties": {
           "speaker": {
@@ -8798,39 +8099,6 @@
         "type": "object",
         "required": ["loc", "msg", "type"],
         "title": "ValidationError"
-      },
-      "WearerTransferIn": {
-        "properties": {
-          "country_code": { "type": "string", "title": "Country Code", "examples": ["+91"] },
-          "mobile_number": {
-            "type": "string",
-            "title": "Mobile Number",
-            "description": "The new wearer's number; the setup link works only for it",
-            "examples": ["9812303302"]
-          },
-          "otp": {
-            "anyOf": [{ "type": "string", "maxLength": 10, "minLength": 4 }, { "type": "null" }],
-            "title": "Otp",
-            "description": "Your OTP from `POST /me/step-up`"
-          }
-        },
-        "type": "object",
-        "required": ["country_code", "mobile_number"],
-        "title": "WearerTransferIn"
-      },
-      "WearerTransferOut": {
-        "properties": {
-          "transfer_id": { "type": "string", "format": "uuid", "title": "Transfer Id" },
-          "url": {
-            "type": "string",
-            "title": "Url",
-            "description": "Share it with the new wearer. Shown only now. It works only for their number and lasts 72 hours"
-          },
-          "expires_at": { "type": "string", "format": "date-time", "title": "Expires At" }
-        },
-        "type": "object",
-        "required": ["transfer_id", "url", "expires_at"],
-        "title": "WearerTransferOut"
       },
       "app__api__v1__spotify__DeviceOut": {
         "properties": {
@@ -8904,18 +8172,17 @@
       "description": "Sign in with mobile OTP or Google, refresh and end sessions, add a mobile number."
     },
     { "name": "users", "description": "The signed-in user's profile (name and photo)." },
-    { "name": "me", "description": "Home (my circles and what to do next) and push registration." },
+    {
+      "name": "me",
+      "description": "Home (my circles and what to do next), my routing context, invites waiting for my number, and push registration."
+    },
     {
       "name": "circles",
-      "description": "Circles, emergency contacts and consent: wearer-first and caretaker-led setup."
+      "description": "Circles, emergency contacts, consent and the SOS plan. The wearer sets up their own circle; cancel it with an OTP."
     },
     {
       "name": "devices",
       "description": "Claim a pendant with its box code, pair it on the wearer's phone, release it."
-    },
-    {
-      "name": "setup-invites",
-      "description": "The caretaker-led setup link, from the wearer's side: look up, review, correct, agree or decline."
     },
     {
       "name": "drills",
@@ -8926,10 +8193,6 @@
       "description": "Reminders the wearer's phone speaks through the pendant: create, edit, pause, delete, renew. At most 50 per circle, 10 minutes to 90 days ahead."
     },
     { "name": "members", "description": "Invite codes, the member list with approval, roles and removal." },
-    {
-      "name": "transfers",
-      "description": "Hand over a caretaker seat or the wearer role, and cancel a circle. All need the actor's OTP."
-    },
     {
       "name": "conversations",
       "description": "Chat history: typed chat and voice conversations of the signed-in user. List, open, rename, delete."

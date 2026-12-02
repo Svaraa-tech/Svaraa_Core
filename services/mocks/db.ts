@@ -256,12 +256,11 @@ export function circleOut(householdId: string): S['CircleOut'] {
   const passed = s?.drills.find((d) => d.status === 'passed');
   return {
     id: householdId,
-    state: s?.state ?? 'draft',
+    state: s?.state ?? 'pending_pairing',
     wearer_name: s?.wearer?.name ?? null,
     wearer_date_of_birth: s?.wearer?.date_of_birth ?? null,
     call_as: s?.wearer?.call_as ?? null,
     languages: s?.wearer?.languages ?? [],
-    wearer_mobile_masked: null,
     protected_at: passed?.acknowledged_at ?? null,
     my_role: 'wearer',
     created_at: s?.createdAt ?? new Date().toISOString(),

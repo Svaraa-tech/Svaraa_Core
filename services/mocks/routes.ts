@@ -395,7 +395,6 @@ export const routes: MockRoute[] = [
                 next_action: null,
                 notices: [],
                 steps: [],
-                pending_transfers: [],
                 pending_members: 0,
                 setup_deferred: false,
                 safety_ready: s.state === 'active' && s.drills.some((d) => d.status === 'passed'),
