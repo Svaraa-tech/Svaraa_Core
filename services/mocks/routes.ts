@@ -203,7 +203,18 @@ const contactOut = (c: MockContact, i: number): S['ContactOut'] => ({
   relationship: c.relationship ?? null,
   mobile_masked: `${c.country_code} ••••••${c.mobile_number.slice(-4)}`,
   position: i + 1,
+  sos_enabled: c.sos_enabled,
 });
+
+/** Grants an invite starts with when it names none, like the server: viewer all read, caregiver reminders write. */
+function starterGrants(
+  role: S['MemberInviteIn']['role'],
+  sent: S['MemberInviteIn']['grants'],
+): S['MemberInviteOut']['grants'] {
+  if (role === 'guardian') return {};
+  const base = { notes: 'read', reminders: role === 'caretaker' ? 'write' : 'read', music: 'read' } as const;
+  return { ...base, ...(sent ?? {}) };
+}
 
 /** 409 for a pendant that belongs to another household. Only a masked initial of the owner is given. */
 const alreadyClaimed: MockResult = {
@@ -221,7 +232,7 @@ const alreadyClaimed: MockResult = {
 /**
  * The mock backend, as plain data. No library, so it runs everywhere (phone, web, Jest).
  * handlers.ts turns these into MSW handlers; fetchMock.ts serves them on mobile.
- * Shapes follow docs/openapi.json (the real backend, feature/auth-and-user-creation).
+ * Shapes follow docs/openapi.json (the real backend, V2 contract).
  */
 export const routes: MockRoute[] = [
   {
@@ -250,6 +261,8 @@ export const routes: MockRoute[] = [
         token_type: 'bearer',
         user_id: user.id,
         is_new: isNew,
+        // PENDING BACKEND (mock): no terms to accept yet (PR01 is not built), so never required here.
+        terms_required: false,
       };
       return { status: 200, body: out };
     },
@@ -266,6 +279,8 @@ export const routes: MockRoute[] = [
         token_type: 'bearer',
         user_id: user.id,
         is_new: isNew,
+        // PENDING BACKEND (mock): no terms to accept yet (PR01 is not built), so never required here.
+        terms_required: false,
       };
       return { status: 200, body: out };
     },
@@ -380,8 +395,9 @@ export const routes: MockRoute[] = [
                 next_action: null,
                 notices: [],
                 steps: [],
-                pending_transfers: [],
                 pending_members: 0,
+                setup_deferred: false,
+                safety_ready: s.state === 'active' && s.drills.some((d) => d.status === 'passed'),
               },
             ]
           : [];
@@ -389,7 +405,7 @@ export const routes: MockRoute[] = [
     },
   },
   // C1: create the household the person wears, with their basics and consent in one step. Only `wearer_first`
-  // is mocked: the app does not offer caretaker-led setup yet.
+  // is mocked: the app does not offer caregiver-led setup yet.
   {
     method: 'POST',
     path: `${API}/circles`,
@@ -518,13 +534,14 @@ export const routes: MockRoute[] = [
         relationship: c.relationship?.trim() || null,
         country_code: String(c.country_code),
         mobile_number: String(c.mobile_number),
+        sos_enabled: c.sos_enabled ?? true,
       };
       s.contacts.push(contact);
       updateState(h.householdId);
       return { status: 201, body: contactOut(contact, s.contacts.length - 1) };
     },
   },
-  // Remove one contact; the others close up. With no contact left, an active household drops back to pending.
+  // Remove one contact; the others close up. The last SOS contact cannot be removed (409 sos_plan_required).
   {
     method: 'DELETE',
     path: `${API}/circles/{circle_id}/contacts/{contact_id}`,
@@ -534,27 +551,43 @@ export const routes: MockRoute[] = [
       const s = setupOf(h.householdId);
       const at = s?.contacts.findIndex((c) => c.id === ctx.params.contact_id) ?? -1;
       if (!s || at < 0) return fail(404, 'not_found', 'Contact not found');
+      // Like the server once the wearer has joined (always, for wearer-led setup): the SOS plan keeps one contact.
+      const enabled = s.contacts.filter((c) => c.sos_enabled);
+      if (enabled.length === 1 && enabled[0]?.id === ctx.params.contact_id)
+        return fail(409, 'sos_plan_required', 'The SOS plan needs a contact');
       s.contacts.splice(at, 1);
       updateState(h.householdId);
       return NO_CONTENT;
     },
   },
-  // C7: invite someone to help. The code is single use and valid 24 hours; up to 5 open invites.
+  // C7: invite one person by number. Single use, valid 24 hours; one open invite per number, up to 5 per household.
   {
     method: 'POST',
     path: `${API}/circles/{circle_id}/member-invites`,
     respond: (ctx) => {
       const h = inHousehold(ctx);
       if ('error' in h) return h.error;
-      const role = (ctx.body as Partial<S['MemberInviteIn']> | undefined)?.role;
-      if (role !== 'admin' && role !== 'viewer') return fail(422, 'invite_role_invalid', 'Invalid role');
+      const b = (ctx.body ?? {}) as Partial<S['MemberInviteIn']>;
+      if (b.role !== 'guardian' && b.role !== 'viewer' && b.role !== 'caretaker')
+        return fail(422, 'validation_error', 'Invalid role');
+      const n = readNumber(b);
+      if ('error' in n) return n.error;
+      if (n.number === h.user.mobile) return fail(400, 'cannot_invite_self', 'You cannot invite yourself');
+      const s = setupOf(h.householdId);
+      const open = s?.invites ?? [];
+      if (open.some((i) => i.mobile === n.number))
+        return fail(409, 'invite_exists', 'This number already has an open invite');
+      if (open.length >= 5) return fail(409, 'invite_limit_reached', 'Five invites are open');
+      const grants = starterGrants(b.role, b.grants);
       const invite: S['MemberInviteOut'] = {
         invite_id: newId(),
         code: newInviteCode(),
-        role,
+        role: b.role,
+        grants,
+        scope_version: 1,
         expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
       };
-      setupOf(h.householdId)?.invites.push(invite);
+      s?.invites.push({ ...invite, mobile: n.number });
       return { status: 201, body: invite };
     },
   },
@@ -840,7 +873,8 @@ export const routes: MockRoute[] = [
     path: `${API}/circles/{circle_id}/reminders/{reminder_id}/renew`,
     respond: (ctx) => reminderAction(ctx, 'renew'),
   },
-  // C8: answer the drill from the app. Like the server, the mock lets the signed-in member answer.
+  // C8: answer the drill from the app. The server lets an Admin (guardian) answer, or the wearer while no Admin is
+  // active; the mock household only ever has its wearer, so the signed-in member may answer.
   {
     method: 'POST',
     path: `${API}/circles/{circle_id}/drills/{drill_id}/ack`,

@@ -101,8 +101,20 @@ describe('My Profile · contacts', () => {
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Ravi Rao');
     await act(async () => await fireEvent.press(screen.getByRole('button', { name: 'Save contact' })));
     expect(mockSetupOf(householdId)?.contacts).toEqual([
-      { name: 'Meera', relationship: 'Daughter', country_code: '+91', mobile_number: '9812344410' },
-      { name: 'Ravi Rao', relationship: null, country_code: '+91', mobile_number: '9912347821' },
+      {
+        name: 'Meera',
+        relationship: 'Daughter',
+        country_code: '+91',
+        mobile_number: '9812344410',
+        sos_enabled: true,
+      },
+      {
+        name: 'Ravi Rao',
+        relationship: null,
+        country_code: '+91',
+        mobile_number: '9912347821',
+        sos_enabled: true,
+      },
     ]);
     expect(useWearer.getState().contacts[1]?.name).toBe('Ravi Rao');
     // From My Profile the screen now returns to the Profile pane inside Apps (openMyProfile), not router.back().

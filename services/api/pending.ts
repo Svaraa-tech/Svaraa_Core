@@ -28,7 +28,8 @@ export type WearerProfileOut = WearerProfileIn;
 export type ConsentIn = { version: string; via: 'app' | 'link' };
 /** C2: the one-time code from the card in the box (from the QR, or typed). */
 export type ClaimIn = { code: string };
-export type ClaimState = 'unverified' | 'verified';
+/** `quarantined`: reported lost or replaced; it can no longer be used. */
+export type ClaimState = 'unverified' | 'verified' | 'quarantined';
 export type DeviceOut = { id: string; serial: string; claim_state: ClaimState; is_owner: boolean };
 /** C3: a random challenge the pendant signs to prove it is genuine. */
 export type ChallengeOut = { challenge: string };
@@ -41,14 +42,36 @@ export type ContactIn = {
   /** With the plus, e.g. "+91". */
   country_code: string;
   mobile_number: string;
+  /** Alerted on SOS (default true). The SOS plan needs one enabled contact, or the wearer's "nobody to alert". */
+  sos_enabled?: boolean;
 };
 /** The whole list, in alert order. Saving replaces the list. */
 export type ContactsIn = { contacts: ContactIn[] };
 export type ContactsOut = ContactsIn;
-/** C7: invite someone to help, as Admin (sees status, edits settings) or Viewer (sees alerts only). */
-export type InviteRole = 'admin' | 'viewer';
-export type InviteIn = { role: InviteRole };
-export type InviteOut = { code: string; url: string; role: InviteRole; expires_at: string };
+/**
+ * C7: invite someone to help. The app's names for the server's roles (services/household/wearerApi.ts maps them):
+ * - `admin`: the server's `guardian` (sees status, edits settings; only the wearer invites one). The C7 screen still
+ *   says Admin; renaming it to guardian is a screen change (docs/open-items.md).
+ * - `viewer`: the server's `viewer` (sees alerts; app access per grant).
+ * - `caregiver`: the server's `caretaker` role (helps day to day; reminders `write` by default). The app always says
+ *   caregiver; the server's word is used only on the wire.
+ */
+export type InviteRole = 'admin' | 'viewer' | 'caregiver';
+/** Per app access for a viewer or caregiver. A missing app is `off`. */
+export type AppGrant = 'off' | 'read' | 'write';
+export type Grants = Partial<Record<'notes' | 'reminders' | 'music', AppGrant>>;
+/** Who the invite is for: the code only works when signed in with this number. */
+export type Invitee = { countryCode: string; mobile: string };
+export type InviteIn = { role: InviteRole; invitee: Invitee; grants?: Grants };
+export type InviteOut = {
+  code: string;
+  url: string;
+  role: InviteRole;
+  expires_at: string;
+  grants: Grants;
+  /** Send back when the invitee confirms what they saw. */
+  scope_version: number;
+};
 /** C8: an SOS drill. Alerts go to the emergency contacts marked DRILL; it passes when one of them answers. */
 export type DrillStatus = 'waiting' | 'passed' | 'expired';
 export type DrillOut = {

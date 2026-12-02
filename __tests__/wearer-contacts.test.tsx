@@ -1,4 +1,3 @@
-import { Share } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import i18n from '@/i18n';
 import AddContact from '@/app/wearer/contact';
@@ -84,7 +83,13 @@ describe('C5 · Emergency contacts', () => {
     expect(screen.getByText('1 · Meera')).toBeTruthy();
     await act(async () => await fireEvent.press(screen.getByRole('button', { name: 'Continue' })));
     expect(mockSetupOf(householdId)?.contacts).toEqual([
-      { name: 'Meera', relationship: 'Daughter', country_code: '+91', mobile_number: '9812344410' },
+      {
+        name: 'Meera',
+        relationship: 'Daughter',
+        country_code: '+91',
+        mobile_number: '9812344410',
+        sos_enabled: true,
+      },
     ]);
     expect(useHousehold.getState().setupStep).toBe(6);
     expect(mockPush).toHaveBeenCalledWith('/wearer/invite');
@@ -98,19 +103,12 @@ describe('C5 · Emergency contacts', () => {
 });
 
 describe('C7 · Invite someone to help', () => {
-  it('creates an invite for the chosen role and shares it', async () => {
-    const share = jest
-      .spyOn(Share, 'share')
-      .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+  // The server now invites one person by number; C7 does not ask for it yet (docs/open-items.md, FE-35).
+  it('cannot make an invite until the screen asks who it is for', async () => {
     await act(async () => void (await renderApp(<InviteCaregiver />)));
-    expect(screen.getByText(/^SVR-/)).toBeTruthy();
-    expect(mockSetupOf(householdId)?.invites[0]?.role).toBe('admin');
-    await act(async () => await fireEvent.press(screen.getByRole('radio', { name: /Viewer/ })));
-    expect(mockSetupOf(householdId)?.invites.at(-1)?.role).toBe('viewer');
-    await act(async () => await fireEvent.press(screen.getByRole('button', { name: 'Share invite link' })));
-    expect(share.mock.calls[0]?.[0].message).toContain('https://svaraa.ai/i/SVR-');
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
-    expect(mockPush).toHaveBeenCalledWith('/wearer/drill');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share invite link' })).toBeDisabled();
+    expect(mockSetupOf(householdId)?.invites).toEqual([]);
   });
 
   it('can be skipped', async () => {
